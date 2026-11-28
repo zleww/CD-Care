@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { WORKER_PROFILE_SETUP, LOGIN } from '@/lib/routes';
+import { signUpWorker } from '@/lib/auth-client';
 import { 
   Stethoscope, 
   HeartHandshake, 
@@ -32,13 +33,15 @@ export default function WorkerRegisterPage() {
   const [email, setEmail] = useState<string>('');
   const [username, setUsername] = useState<string>('');
   const [password, setPassword] = useState<string>('');
+  const [error, setError] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(false);
 
   const isPasswordTyping = password.length > 0;
 
   // Real-time Password Strength Validations
   const validations = useMemo(() => {
     return {
-      minChar: password.length >= 8,
+      minChar: password.length >= 10,
       hasUpper: /[A-Z]/.test(password),
       hasNumber: /[0-9]/.test(password),
       hasSpecial: /[!@#$%^&*(),.?":{}|<>]/.test(password),
@@ -46,10 +49,22 @@ export default function WorkerRegisterPage() {
   }, [password]);
 
   // Intermediary Trigger for Email Confirmation Screen
-  const handleSignUpSubmit = (e: React.FormEvent) => {
+  const handleSignUpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !username || !password) return;
+    if (!email || !username || !password || loading) return;
 
+    setLoading(true);
+    setError('');
+    const result = await signUpWorker({
+      email,
+      password,
+      displayName: username,
+    });
+    setLoading(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
     // Open Intermediary Email Confirmation Modal
     setShowEmailConfirmModal(true);
   };
@@ -298,7 +313,7 @@ export default function WorkerRegisterPage() {
                   ) : (
                     <XCircle className="w-3.5 h-3.5 text-slate-500" />
                   )}
-                  <span className={validations.minChar ? 'text-emerald-400' : 'text-slate-400'}>At least 8 characters</span>
+                  <span className={validations.minChar ? 'text-emerald-400' : 'text-slate-400'}>At least 10 characters</span>
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -331,9 +346,11 @@ export default function WorkerRegisterPage() {
             </div>
           )}
 
+          {error && <p role="alert" className="text-red-400 text-xs">{error}</p>}
           {/* SIGN UP CTA */}
           <button
             type="submit"
+            disabled={loading}
             className="w-full py-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all shadow-lg shadow-cyan-600/20 pt-2"
           >
             Create Candidate Account <ArrowRight className="w-4 h-4" />

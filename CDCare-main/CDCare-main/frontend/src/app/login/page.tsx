@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { DASHBOARD_WORKER, WORKER_REGISTRATION } from '@/lib/routes';
+import { WORKER_REGISTRATION } from '@/lib/routes';
+import { afterSignIn, signIn } from '@/lib/auth-client';
 import { 
   Mail, 
   Lock, 
@@ -21,21 +22,25 @@ export default function WorkerLoginPage() {
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string>('');
 
   const handleNoSpacesChange = (e: React.ChangeEvent<HTMLInputElement>, setter: (val: string) => void) => {
     setter(e.target.value.replace(/\s+/g, ''));
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) return;
 
     setLoading(true);
-    
-    setTimeout(() => {
-      setLoading(false);
-      router.push(DASHBOARD_WORKER);
-    }, 1000);
+    setError('');
+    const result = await signIn(email, password, 'worker');
+    setLoading(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    router.replace(afterSignIn(result.data.redirectTo));
   };
 
   return (
@@ -128,6 +133,7 @@ export default function WorkerLoginPage() {
             </div>
           </div>
 
+          {error && <p role="alert" className="text-red-400 text-xs">{error}</p>}
           <div className="pt-2">
             <button 
               type="submit"

@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { signOut } from '@/lib/auth-client';
 import { 
   Users, ShieldCheck, Clock, CheckCircle2, AlertTriangle, 
   Search, Lock, Building2, UserCheck, UserX, Mail, RefreshCw, LogOut, ArrowRight, X, Shield
@@ -200,7 +201,7 @@ export default function OpsDashboardPage() {
         </div>
 
         <button
-          onClick={() => router.push('/')}
+          onClick={async () => { await signOut(); router.replace('/'); }}
           className="flex items-center gap-2 text-xs text-slate-500 hover:text-rose-400 transition-colors cursor-pointer pt-4 border-t border-white/10"
         >
           <LogOut className="w-4 h-4" /> Exit Console

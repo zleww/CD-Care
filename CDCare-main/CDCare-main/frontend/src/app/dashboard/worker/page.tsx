@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { signOut } from '@/lib/auth-client';
 import { 
   FileText, 
   CheckCircle2, 
@@ -293,7 +294,7 @@ export default function WorkerDashboardPage() {
               </div>
             )}
 
-            <button type="button" onClick={() => router.push(HOME)} className="flex items-center space-x-2 bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 rounded-xl px-3 py-2 text-xs transition-all cursor-pointer outline-none"><LogOut className="w-3.5 h-3.5" /><span className="hidden sm:inline">Logout</span></button>
+            <button type="button" onClick={async () => { await signOut(); router.replace(HOME); }} className="flex items-center space-x-2 bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 rounded-xl px-3 py-2 text-xs transition-all cursor-pointer outline-none"><LogOut className="w-3.5 h-3.5" /><span className="hidden sm:inline">Logout</span></button>
           </div>
         </header>
 

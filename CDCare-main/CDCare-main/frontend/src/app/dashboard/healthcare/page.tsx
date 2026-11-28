@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { signOut } from '@/lib/auth-client';
 import { 
   Users, Building2, Search, Plus, Briefcase, 
   ShieldCheck, ArrowRight, X, CheckCircle2, Lock, Send, Trash2 
@@ -260,7 +261,7 @@ export default function HealthcarePortalPage() {
               <Plus className="w-4 h-4" /> Post Facility Vacancy
             </button>
             <button
-              onClick={() => router.push('/')}
+              onClick={async () => { await signOut(); router.replace('/'); }}
               className="text-xs text-slate-300 hover:text-white px-3 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-white/20 transition-all cursor-pointer"
             >
               Exit Hub
