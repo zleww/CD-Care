@@ -150,5 +150,5 @@ aliases `OPS_PORTAL` to it. The real employer screens live under
 | Requirement content for 18 profession x destination pairs is unknown | Wrong checklist for workers | Requirement sets are data, published by ops admin; owner signs off each set (OD-10) |
 | Free-tier Supabase pauses after inactivity | Demo downtime | Accept for development; review plan before pilot |
 | Nested folder `CDCare-main/CDCare-main/frontend` | Tooling friction | Keep for now; flattening needs owner approval |
-| `npm audit` (2026-11-28): 18 vulnerabilities, 1 critical in `next` 16.2.9; fix is 16.4.6 (not a major bump) | Known framework flaws | Upgrade needs owner OK because CLAUDE.md pins 16.2.9 (OD-17) |
+| `npm audit` (2026-11-28): 18 vulnerabilities, 1 critical in `next` 16.2.9; fix is 16.4.6 (not a major bump) | Known framework flaws | Resolved: upgraded to 16.4.6 with owner approval (D-04); `npm audit` now reports 0 |
 | Two reviewers act on one case | Duplicate or lost decisions | Version column + idempotency keys |

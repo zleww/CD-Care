@@ -13,6 +13,7 @@ Status of this file: DRAFT, 2026-11-28.
 | D-01 | Providers: Supabase (Postgres, Auth, Storage) | 2026-11-28 | Owner |
 | D-02 | Pilot professions: nurse, caregiver, student. Allied is future | 2026-11-28 | Owner |
 | D-03 | Pilot destinations: Germany, UK, USA, Australia, Japan, Middle East (18 requirement sets) | 2026-11-28 | Owner |
+| D-04 | Upgrade Next.js 16.2.9 to 16.4.6 (and `eslint-config-next`) to clear the critical `npm audit` finding (was OD-17) | 2026-11-28 | Owner |
 
 ## Open
 
@@ -34,4 +35,3 @@ Status of this file: DRAFT, 2026-11-28.
 | OD-14 | Consent and privacy notice text, data sharing with employers | RA 10173 | DRAFT text only; worker opts in to employer sharing. Needs adviser. |
 | OD-15 | Supabase project region and plan for the pilot | Data location, pausing on free tier | Singapore region; free tier for development only. |
 | OD-16 | Where does the `supabase/` folder live, and should the nested `CDCare-main/CDCare-main/frontend` path be flattened? | Folder structure change needs owner approval | Keep nesting; put `supabase/` inside `frontend/`. |
-| OD-17 | Upgrade Next.js 16.2.9 to 16.4.6 to clear the critical `npm audit` finding? | Security; CLAUDE.md pins 16.2.9 | Upgrade in its own small change before session 3, after re-running build and lint. |
