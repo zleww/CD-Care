@@ -368,7 +368,7 @@ export default function UploadCredentialsPage() {
               {!isUploaded && doc.trainingRecos && doc.trainingRecos.length > 0 && (
                 <div className="mt-3 p-3 rounded-xl bg-purple-500/10 border border-purple-500/20 space-y-2">
                   <p className="text-[10px] font-bold text-purple-300 uppercase tracking-wider flex items-center gap-1.5">
-                    <GraduationCap className="w-3.5 h-3.5 text-purple-400" /> Don't have this document yet? Enroll in partner training:
+                    <GraduationCap className="w-3.5 h-3.5 text-purple-400" /> Don&apos;t have this document yet? Enroll in partner training:
                   </p>
                   <div className="space-y-1.5">
                     {doc.trainingRecos.map((reco, idx) => (

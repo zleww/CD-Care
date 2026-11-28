@@ -1,12 +1,16 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { 
   Users, Building2, Search, Plus, Briefcase, 
   ShieldCheck, ArrowRight, X, CheckCircle2, Lock, Send, Trash2 
 } from 'lucide-react';
+import {
+  useLocalStorageItem,
+  parseStoredArray,
+} from '@/lib/useLocalStorageItem';
 
 interface Candidate {
   id: string;
@@ -122,7 +126,8 @@ export default function HealthcarePortalPage() {
   const [selectedCountry, setSelectedCountry] = useState('All');
 
   // Job Vacancies State
-  const [myJobs, setMyJobs] = useState<JobPost[]>(DEFAULT_FACILITY_JOBS);
+  // Jobs changed in this session (null until a publish or delete)
+  const [editedJobs, setMyJobs] = useState<JobPost[] | null>(null);
   const [showPostJobModal, setShowPostModal] = useState(false);
 
   // New Job Post Form State
@@ -138,19 +143,15 @@ export default function HealthcarePortalPage() {
   const [showSuccessToast, setShowSuccessToast] = useState<string | null>(null);
 
   // Load existing published jobs from localStorage on initial render
-  useEffect(() => {
-    const savedJobs = localStorage.getItem('cdcare_job_posts');
-    if (savedJobs) {
-      try {
-        const parsed = JSON.parse(savedJobs);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setMyJobs(parsed);
-        }
-      } catch (e) {
-        console.error('Error loading stored job posts:', e);
-      }
-    }
-  }, []);
+  const savedJobs = useLocalStorageItem('cdcare_job_posts');
+  const storedJobs = useMemo(() => {
+    const parsed = parseStoredArray<JobPost>(
+      savedJobs,
+      'stored job posts',
+    );
+    return parsed && parsed.length > 0 ? parsed : DEFAULT_FACILITY_JOBS;
+  }, [savedJobs]);
+  const myJobs = editedJobs ?? storedJobs;
 
   const triggerToast = (msg: string) => {
     setShowSuccessToast(msg);

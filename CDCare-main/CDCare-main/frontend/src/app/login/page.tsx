@@ -144,7 +144,7 @@ export default function WorkerLoginPage() {
 
         <div className="text-center pt-2">
           <p className="text-slate-400 text-xs m-0">
-            Don't have an account?{' '}
+            Don&apos;t have an account?{' '}
             <button 
               type="button"
               onClick={() => router.push(WORKER_REGISTRATION)}

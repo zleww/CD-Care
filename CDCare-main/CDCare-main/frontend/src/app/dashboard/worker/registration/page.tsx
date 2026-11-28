@@ -371,7 +371,7 @@ export default function WorkerRegisterPage() {
               </span>
               <h3 className="text-xl font-bold text-white pt-1">Check Your Inbox</h3>
               <p className="text-xs text-slate-300 leading-relaxed">
-                We've dispatched a confirmation link to <span className="text-cyan-300 font-semibold">{email}</span> to verify your candidate registration.
+                We&apos;ve dispatched a confirmation link to <span className="text-cyan-300 font-semibold">{email}</span> to verify your candidate registration.
               </p>
             </div>
 
