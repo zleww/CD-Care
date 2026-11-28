@@ -1,12 +1,16 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { 
   Users, ShieldCheck, Clock, CheckCircle2, AlertTriangle, 
   Search, Lock, Building2, UserCheck, UserX, Mail, RefreshCw, LogOut, ArrowRight, X, Shield
 } from 'lucide-react';
+import {
+  useLocalStorageItem,
+  parseStoredArray,
+} from '@/lib/useLocalStorageItem';
 
 interface Candidate {
   id: string;
@@ -58,7 +62,6 @@ export default function OpsDashboardPage() {
   // Dashboard Data States
   const [candidates, setCandidates] = useState<Candidate[]>(INITIAL_CANDIDATES);
   const [usersList, setUsersList] = useState<SystemUser[]>(INITIAL_SYSTEM_USERS);
-  const [inquiries, setInquiries] = useState<HealthcareInquiry[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [userSearchTerm, setUserSearchTerm] = useState('');
 
@@ -68,17 +71,14 @@ export default function OpsDashboardPage() {
   const [showToast, setShowToast] = useState<string | null>(null);
 
   // Read Healthcare Inquiries from Local Storage
-  useEffect(() => {
-    const savedInquiries = localStorage.getItem('cdcare_ops_inquiries');
-    if (savedInquiries) {
-      try {
-        const parsed = JSON.parse(savedInquiries);
-        if (Array.isArray(parsed)) setInquiries(parsed);
-      } catch (e) {
-        console.error('Error loading healthcare inquiries:', e);
-      }
-    }
-  }, []);
+  const savedInquiries = useLocalStorageItem('cdcare_ops_inquiries');
+  const inquiries = useMemo(() => {
+    const parsed = parseStoredArray<HealthcareInquiry>(
+      savedInquiries,
+      'healthcare inquiries',
+    );
+    return parsed ?? [];
+  }, [savedInquiries]);
 
   const triggerToast = (msg: string) => {
     setShowToast(msg);
@@ -377,7 +377,7 @@ export default function OpsDashboardPage() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-300 bg-white/5 p-3 rounded-xl border border-white/5">
-                      "{inq.notes}"
+                      &quot;{inq.notes}&quot;
                     </p>
                   </div>
                 ))}
@@ -414,7 +414,7 @@ export default function OpsDashboardPage() {
             <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-300 text-xs flex items-center gap-2">
               <Shield className="w-4 h-4 text-purple-400 shrink-0" />
               <span>
-                <strong>Super Admin Privilege Active:</strong> Changing a user's role will dynamically update their authorized features across the portal.
+                <strong>Super Admin Privilege Active:</strong> Changing a user&apos;s role will dynamically update their authorized features across the portal.
               </span>
             </div>
 

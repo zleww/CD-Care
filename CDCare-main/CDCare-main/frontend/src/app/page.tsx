@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { 
@@ -8,6 +8,10 @@ import {
   ArrowRight, ExternalLink, ShieldCheck, Lock, X, 
   FileCheck2
 } from 'lucide-react';
+import {
+  useLocalStorageItem,
+  parseStoredArray,
+} from '@/lib/useLocalStorageItem';
 
 // Central Route Definitions
 const WORKER_SIGNUP = '/dashboard/worker/registration';
@@ -54,23 +58,17 @@ const DEFAULT_JOBS: JobVacancy[] = [
 
 export default function LandingPage() {
   const router = useRouter();
-  const [jobVacancies, setJobVacancies] = useState<JobVacancy[]>(DEFAULT_JOBS);
   const [selectedGatedJob, setSelectedGatedJob] = useState<JobVacancy | null>(null);
 
   // Load live job posts created in the Healthcare Portal via localStorage
-  useEffect(() => {
-    const savedJobs = localStorage.getItem('cdcare_job_posts');
-    if (savedJobs) {
-      try {
-        const parsed = JSON.parse(savedJobs);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setJobVacancies(parsed);
-        }
-      } catch (err) {
-        console.error('Error parsing stored job vacancies:', err);
-      }
-    }
-  }, []);
+  const savedJobs = useLocalStorageItem('cdcare_job_posts');
+  const jobVacancies = useMemo(() => {
+    const parsed = parseStoredArray<JobVacancy>(
+      savedJobs,
+      'stored job vacancies',
+    );
+    return parsed && parsed.length > 0 ? parsed : DEFAULT_JOBS;
+  }, [savedJobs]);
 
   return (
     <div className="min-h-screen bg-[#060b19] text-white font-sans selection:bg-cyan-500 selection:text-black relative overflow-hidden">
@@ -218,7 +216,7 @@ export default function LandingPage() {
             </div>
             <h3 className="font-bold text-base text-white">Dynamic Country Vault</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Required documentation dynamically adapts based on the candidate's chosen destination—whether Germany (Goethe B2), USA (NCLEX), or Australia (AHPRA).
+              Required documentation dynamically adapts based on the candidate&apos;s chosen destination—whether Germany (Goethe B2), USA (NCLEX), or Australia (AHPRA).
             </p>
           </div>
 
