@@ -1,0 +1,37 @@
+# Open decisions
+
+Product and policy questions that must not be hard-coded as assumptions.
+Each needs an owner decision (and an adviser where noted). Record the
+answer, date and who decided, then update the affected docs.
+
+Status of this file: DRAFT, 2026-11-28.
+
+## Decided
+
+| ID | Decision | Date | By |
+|---|---|---|---|
+| D-01 | Providers: Supabase (Postgres, Auth, Storage) | 2026-11-28 | Owner |
+| D-02 | Pilot professions: nurse, caregiver, student. Allied is future | 2026-11-28 | Owner |
+| D-03 | Pilot destinations: Germany, UK, USA, Australia, Japan, Middle East (18 requirement sets) | 2026-11-28 | Owner |
+
+## Open
+
+| ID | Question | Why it matters | Proposed default (until decided) |
+|---|---|---|---|
+| OD-01 | Is NBI / police clearance required, and for which profession x destination? Prototype: mandatory everywhere. Brief: "later". | Changes every checklist | Stored as a normal requirement item per set. Seed marks it optional and flags the set for review. |
+| OD-02 | SMS OTP verification in the pilot? | Cost, provider choice | Email verification only; phone stored unverified. |
+| OD-03 | Selfie / liveness collection? | Extra biometric data under RA 10173 | Not collected. Manual review of a government ID. |
+| OD-04 | School cohort import (CSV) and invite codes in the first release? | New tables and partner role | Deferred. `source = cohort` with a free-text code. |
+| OD-05 | Translation and notarisation scope for the pilot | Partner access, extra file links | `needs_translation` flag on items only; no translator access yet. |
+| OD-06 | Retention periods for applications, files, audit events, revoked accounts; deletion request procedure | RA 10173 compliance | DRAFT: application data 5 years after last activity, audit 7 years. Needs adviser. |
+| OD-07 | What do Verified Level 1 and Level 2 cover per destination? | Badge meaning shown to employers | Level 1 = all required level-1 items verified; Level 2 = all required items verified. |
+| OD-08 | Malware scanner (Supabase has none) and budget | Files must be scanned before reviewers see them | Files stay hidden from reviewers until a scanner exists. (Marked answered in the plan doc; answer not recorded in the repo yet.) |
+| OD-09 | One destination per application, or several? Vault lets a worker select many. | Checklist and review scope | One application per profession x destination; a worker may hold several applications. |
+| OD-10 | Actual document list per profession x destination (18 sets). Prototype lists are nurse-only. | Workers get the wrong checklist | Sets seeded as `draft`; owner signs off each before publishing. |
+| OD-11 | Is "Middle East" one destination or split by country (KSA, UAE, Qatar...)? | Requirements differ by country | One destination for now; data model allows splitting. |
+| OD-12 | Do employers sign up themselves (approved by ops) or are they created by ops? | Public sign-up surface | Self sign-up creates a `pending` org; ops approves. (Marked answered in the plan doc; answer not recorded in the repo yet.) |
+| OD-13 | Admin tiers: is `ops_reviewer` + `ops_admin` the right split for "Standard Admin" / "Super Admin"? | Role model | Yes, plus a separate applicant-file permission flag. (Marked answered in the plan doc; answer not recorded in the repo yet.) |
+| OD-14 | Consent and privacy notice text, data sharing with employers | RA 10173 | DRAFT text only; worker opts in to employer sharing. Needs adviser. |
+| OD-15 | Supabase project region and plan for the pilot | Data location, pausing on free tier | Singapore region; free tier for development only. |
+| OD-16 | Where does the `supabase/` folder live, and should the nested `CDCare-main/CDCare-main/frontend` path be flattened? | Folder structure change needs owner approval | Keep nesting; put `supabase/` inside `frontend/`. |
+| OD-17 | Upgrade Next.js 16.2.9 to 16.4.6 to clear the critical `npm audit` finding? | Security; CLAUDE.md pins 16.2.9 | Upgrade in its own small change before session 3, after re-running build and lint. |
