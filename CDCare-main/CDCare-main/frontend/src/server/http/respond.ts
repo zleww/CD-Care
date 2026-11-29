@@ -69,3 +69,13 @@ export function clientIp(request: NextRequest): string {
   const fwd = request.headers.get('x-forwarded-for');
   return fwd?.split(',')[0]?.trim() || 'unknown';
 }
+
+// Required Idempotency-Key header for retry-safe writes.
+export function idempotencyKey(request: NextRequest): string {
+  const key = request.headers.get('idempotency-key') ?? '';
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {
+    throw new AppError(400, 'validation_error',
+      'Send an Idempotency-Key header (8 to 128 characters).');
+  }
+  return key;
+}

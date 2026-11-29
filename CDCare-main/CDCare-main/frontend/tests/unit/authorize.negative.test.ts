@@ -18,6 +18,7 @@ const APP_ACTIONS: ApplicationAction[] = [
   'checklist.read',
   'intake.save_draft',
   'intake.submit',
+  'intake.start_review',
   'intake.decide',
   'credentials.submit',
   'credentials.decide',
@@ -40,6 +41,7 @@ const OUTSIDERS = {
 const APP_STATES = [
   appOfA(),
   appOfA({ stage: 'intake', status: 'draft' }),
+  appOfA({ stage: 'intake', status: 'submitted' }),
   appOfA({ stage: 'intake', status: 'in_review' }),
   appOfA({ stage: 'credentials', status: 'action_required' }),
 ];

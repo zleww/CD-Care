@@ -1,0 +1,97 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type {
+  WorkerProfileView,
+  workerProfileRequest,
+} from '@/lib/contracts/intake';
+import type { z } from 'zod';
+import { AppError } from '../http/errors';
+import type { Actor } from '../identity/actor';
+import { authorize } from '../identity/authorize';
+import { denyToError } from './application-access';
+
+// The worker's own personal details (RA 10173 sensitive data). Written
+// through RLS (own row only); consent fields are not set here (OD-14).
+
+type Row = {
+  first_name: string;
+  middle_name: string | null;
+  last_name: string;
+  date_of_birth: string;
+  nationality: string;
+  address_text: string | null;
+};
+
+const COLUMNS = 'first_name, middle_name, last_name, date_of_birth, '
+  + 'nationality, address_text';
+
+function toView(r: Row): WorkerProfileView {
+  return {
+    firstName: r.first_name,
+    middleName: r.middle_name,
+    lastName: r.last_name,
+    dateOfBirth: r.date_of_birth,
+    nationality: r.nationality,
+    addressText: r.address_text,
+  };
+}
+
+function requireWorker(actor: Actor): string {
+  const d = authorize(actor, 'worker_profile.write');
+  if (!d.allowed) throw denyToError(d);
+  return (actor as Extract<Actor, { kind: 'user' }>).userId;
+}
+
+export async function getWorkerProfile(
+  client: SupabaseClient,
+  actor: Actor,
+): Promise<WorkerProfileView | null> {
+  const userId = requireWorker(actor);
+  const { data, error } = await client
+    .from('worker_profiles').select(COLUMNS)
+    .eq('user_id', userId)
+    .maybeSingle<Row>();
+  if (error) throw new AppError(500, 'internal', 'Lookup failed.');
+  return data ? toView(data) : null;
+}
+
+export async function saveWorkerProfile(
+  client: SupabaseClient,
+  actor: Actor,
+  input: z.output<typeof workerProfileRequest>,
+): Promise<WorkerProfileView> {
+  const userId = requireWorker(actor);
+  const fields = {
+    first_name: input.firstName,
+    middle_name: input.middleName ?? null,
+    last_name: input.lastName,
+    date_of_birth: input.dateOfBirth,
+    nationality: input.nationality,
+    address_text: input.addressText ?? null,
+  };
+
+  // Update first: column grants allow update without user_id, so a
+  // single upsert would be refused.
+  const updated = await client
+    .from('worker_profiles').update(fields)
+    .eq('user_id', userId)
+    .select(COLUMNS)
+    .maybeSingle<Row>();
+  if (updated.error) throw dbFail(updated.error);
+  if (updated.data) return toView(updated.data);
+
+  const inserted = await client
+    .from('worker_profiles').insert({ user_id: userId, ...fields })
+    .select(COLUMNS)
+    .single<Row>();
+  if (inserted.error) throw dbFail(inserted.error);
+  return toView(inserted.data);
+}
+
+function dbFail(err: { code?: string }): AppError {
+  // Date of birth in the future, bad nationality code.
+  if (err.code === '23514') {
+    return new AppError(400, 'validation_error',
+      'Some fields are invalid.');
+  }
+  return new AppError(500, 'internal', 'Save failed.');
+}

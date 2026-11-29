@@ -49,6 +49,7 @@ export type FileFacts = {
 
 export type GlobalAction =
   | 'application.create'
+  | 'worker_profile.write'
   | 'queue.read'
   | 'audit.read'
   | 'staff.manage'
@@ -62,6 +63,7 @@ export type ApplicationAction =
   | 'checklist.read'
   | 'intake.save_draft'
   | 'intake.submit'
+  | 'intake.start_review'
   | 'intake.decide'
   | 'credentials.submit'
   | 'credentials.decide'
@@ -121,6 +123,7 @@ export function authorize(
 function authorizeGlobal(actor: Actor, action: GlobalAction): Decision {
   switch (action) {
     case 'application.create':
+    case 'worker_profile.write':
       return portalOf(actor) === 'worker'
         ? ALLOW
         : deny(403, 'workers_only');
@@ -172,11 +175,12 @@ function reviewerInState(
   rel: Relation,
   app: ApplicationFacts,
   stage: Stage,
+  status: AppStatus = 'in_review',
 ): Decision {
   if (rel !== 'assigned' && rel !== 'admin') {
     return deny(403, 'reviewer_only');
   }
-  return inState(app, stage, ['in_review'])
+  return inState(app, stage, [status])
     ? ALLOW
     : deny(409, 'invalid_state');
 }
@@ -204,6 +208,8 @@ function authorizeApplication(
       return ownerInState(rel, app, 'intake');
     case 'credentials.submit':
       return ownerInState(rel, app, 'credentials');
+    case 'intake.start_review':
+      return reviewerInState(rel, app, 'intake', 'submitted');
     case 'intake.decide':
       return reviewerInState(rel, app, 'intake');
     case 'credentials.decide':
