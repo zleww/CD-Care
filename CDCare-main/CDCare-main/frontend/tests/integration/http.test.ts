@@ -1,0 +1,282 @@
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { APP_A, EMAILS, need, PASSWORD } from './env';
+
+// Black-box tests against a running app (`npm run build && npm start`)
+// backed by local Supabase. Covers cookies, proxy gating and the
+// email confirmation round trip.
+
+const APP = need('APP_URL');
+const MAIL = need('MAILPIT_URL');
+
+class Jar {
+  private store = new Map<string, string>();
+  take(res: Response) {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair] = line.split(';');
+      const i = pair.indexOf('=');
+      const name = pair.slice(0, i);
+      const value = pair.slice(i + 1);
+      if (value) this.store.set(name, value);
+      else this.store.delete(name);
+    }
+  }
+  header() {
+    return [...this.store].map(([k, v]) => `${k}=${v}`).join('; ');
+  }
+  has(prefix: string) {
+    return [...this.store.keys()].some((k) => k.startsWith(prefix));
+  }
+}
+
+// Each test gets its own client IP so rate-limit buckets do not mix.
+function ip() {
+  return `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 250))
+    .join('.')}`;
+}
+
+async function post(path: string, body: unknown, opts: {
+  jar?: Jar; origin?: string | null; ip?: string;
+} = {}) {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Forwarded-For': opts.ip ?? ip(),
+  };
+  if (opts.origin !== null) headers.Origin = opts.origin ?? APP;
+  if (opts.jar) headers.Cookie = opts.jar.header();
+  const res = await fetch(APP + path, {
+    method: 'POST', headers, body: JSON.stringify(body),
+    redirect: 'manual',
+  });
+  opts.jar?.take(res);
+  return res;
+}
+
+async function get(path: string, jar?: Jar) {
+  const res = await fetch(APP + path, {
+    headers: jar ? { Cookie: jar.header() } : {},
+    redirect: 'manual',
+  });
+  jar?.take(res);
+  return res;
+}
+
+async function signIn(email: string, portal: string) {
+  const jar = new Jar();
+  const res = await post('/api/auth/sign-in',
+    { email, password: PASSWORD, portal }, { jar });
+  return { jar, res };
+}
+
+describe('sign-in API: denials first', () => {
+  it('rejects a request without a same-site Origin', async () => {
+    const res = await post('/api/auth/sign-in', {
+      email: EMAILS.workerA, password: PASSWORD, portal: 'worker',
+    }, { origin: null });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.code).toBe('bad_origin');
+  });
+
+  it('rejects malformed input with field errors', async () => {
+    const res = await post('/api/auth/sign-in',
+      { email: 'not-an-email', password: '', portal: 'admin' });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error.code).toBe('validation_error');
+    expect(Object.keys(body.error.details)).toEqual(
+      expect.arrayContaining(['email', 'password', 'portal']));
+  });
+
+  it('gives one answer for wrong password and unknown email',
+    async () => {
+      const a = await post('/api/auth/sign-in', {
+        email: EMAILS.workerA, password: 'wrong-pass', portal: 'worker',
+      });
+      const b = await post('/api/auth/sign-in', {
+        email: 'nobody@example.test', password: 'x', portal: 'worker',
+      });
+      expect(a.status).toBe(401);
+      expect(b.status).toBe(401);
+      expect(await a.json()).toEqual(await b.json());
+    });
+
+  it.each([
+    [EMAILS.workerA, 'ops'],
+    [EMAILS.workerA, 'employer'],
+    [EMAILS.employer, 'ops'],
+    [EMAILS.reviewerOther, 'worker'],
+    [EMAILS.admin, 'employer'],
+  ])('%s cannot use the %s portal and keeps no session',
+    async (email, portal) => {
+      const { jar, res } = await signIn(email, portal);
+      expect(res.status).toBe(403);
+      expect((await res.json()).error.code).toBe('wrong_portal');
+      expect(jar.has('sb-')).toBe(false);
+    });
+
+  it('rate limits repeated attempts on one account from one IP', async () => {
+    const email = `limit-${randomUUID()}@example.test`;
+    const from = ip();
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const res = await post('/api/auth/sign-in',
+        { email, password: 'x', portal: 'worker' }, { ip: from });
+      statuses.push(res.status);
+    }
+    expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
+    expect(statuses[10]).toBe(429);
+  });
+});
+
+describe('sessions and cookies', () => {
+  it('sets HttpOnly, SameSite=Lax auth cookies', async () => {
+    const { res } = await signIn(EMAILS.workerA, 'worker');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ redirectTo: '/dashboard/worker' });
+    const auth = res.headers.getSetCookie()
+      .filter((c) => c.startsWith('sb-'));
+    expect(auth.length).toBeGreaterThan(0);
+    for (const c of auth) {
+      expect(c).toMatch(/HttpOnly/i);
+      expect(c).toMatch(/SameSite=Lax/i);
+    }
+  });
+
+  it.each([
+    ['worker', EMAILS.workerA, '/dashboard/worker'],
+    ['ops', EMAILS.reviewerAssigned, '/dashboard/ops'],
+    ['ops', EMAILS.admin, '/dashboard/ops'],
+    ['employer', EMAILS.employer, '/dashboard/healthcare'],
+  ])('%s portal: %s lands on %s', async (portal, email, home) => {
+    const { jar, res } = await signIn(email, portal);
+    expect((await res.json()).redirectTo).toBe(home);
+    expect((await get(home, jar)).status).toBe(200);
+  });
+
+  it('sign-out revokes the session', async () => {
+    const { jar } = await signIn(EMAILS.workerA, 'worker');
+    const stale = jar.header();
+    const out = await post('/api/auth/sign-out', {}, { jar });
+    expect(out.status).toBe(204);
+    const res = await fetch(`${APP}/api/applications/${APP_A}`, {
+      headers: { Cookie: stale },
+    });
+    expect(res.status).toBe(401);
+  });
+});
+
+describe('proxy gating', () => {
+  it.each([
+    ['/dashboard/worker', '/login'],
+    ['/dashboard/worker/upload-credentials', '/login'],
+    ['/dashboard/ops', '/dashboard/ops/login'],
+    ['/dashboard/ops/applicants/x', '/dashboard/ops/login'],
+    ['/dashboard/healthcare', '/dashboard/healthcare/login'],
+  ])('anonymous %s -> %s', async (path, login) => {
+    const res = await get(path);
+    expect(res.status).toBe(307);
+    const to = new URL(res.headers.get('location')!, APP);
+    expect(to.pathname).toBe(login);
+    expect(to.searchParams.get('next')).toBe(path);
+  });
+
+  it.each([
+    '/', '/login', '/dashboard/worker/registration',
+    '/dashboard/ops/login', '/dashboard/healthcare/login',
+    '/dashboard/healthcare/signup',
+  ])('public page %s stays open', async (path) => {
+    expect((await get(path)).status).toBe(200);
+  });
+
+  it.each([
+    [EMAILS.workerA, 'worker', '/dashboard/ops', '/dashboard/worker'],
+    [EMAILS.workerA, 'worker', '/dashboard/healthcare',
+      '/dashboard/worker'],
+    [EMAILS.employer, 'employer', '/dashboard/ops',
+      '/dashboard/healthcare'],
+    [EMAILS.reviewerOther, 'ops', '/dashboard/worker',
+      '/dashboard/ops'],
+  ])('%s (%s portal) opening %s goes to %s',
+    async (email, portal, path, home) => {
+    const { jar } = await signIn(email, portal);
+    const res = await get(path, jar);
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get('location')!, APP).pathname).toBe(home);
+  });
+});
+
+describe('application API', () => {
+  it.each([
+    ['another worker', EMAILS.workerB, 'worker', 404],
+    ['an unrelated employer', EMAILS.employer, 'employer', 404],
+    ['an unassigned reviewer', EMAILS.reviewerOther, 'ops', 404],
+    ['the owner', EMAILS.workerA, 'worker', 200],
+    ['the assigned reviewer', EMAILS.reviewerAssigned, 'ops', 200],
+  ])('%s gets %s', async (_l, email, portal, status) => {
+    const { jar } = await signIn(email, portal);
+    const res = await get(`/api/applications/${APP_A}`, jar);
+    expect(res.status).toBe(status);
+  });
+
+  it('anonymous gets 401', async () => {
+    expect((await get(`/api/applications/${APP_A}`)).status).toBe(401);
+  });
+});
+
+describe('worker sign-up with email confirmation', () => {
+  it('rejects a weak password', async () => {
+    const res = await post('/api/auth/sign-up', {
+      email: `weak-${randomUUID()}@example.test`,
+      password: 'short', displayName: 'Test',
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('signs up, confirms by email, then reaches profile setup',
+    async () => {
+      const email = `new-${randomUUID().slice(0, 8)}@example.test`;
+      const jar = new Jar();
+      const res = await post('/api/auth/sign-up', {
+        email, password: 'Synthetic-Pass1', displayName: 'New Worker',
+      }, { jar });
+      expect(res.status).toBe(202);
+
+      // Not confirmed yet: sign-in is refused.
+      const early = await post('/api/auth/sign-in', {
+        email, password: 'Synthetic-Pass1', portal: 'worker',
+      });
+      expect(early.status).toBe(403);
+      expect((await early.json()).error.code)
+        .toBe('email_not_confirmed');
+
+      const link = await confirmationLink(email);
+      const verify = await fetch(link, { redirect: 'manual' });
+      const callback = verify.headers.get('location')!;
+      expect(new URL(callback).pathname).toBe('/auth/callback');
+
+      const done = await get(
+        callback.replace(new URL(callback).origin, ''), jar);
+      expect(done.status).toBe(307);
+      const to = new URL(done.headers.get('location')!);
+      expect(to.pathname).toBe('/dashboard/worker/profile-setup');
+      expect(jar.has('sb-')).toBe(true);
+      expect((await get(to.pathname, jar)).status).toBe(200);
+    });
+});
+
+async function confirmationLink(email: string): Promise<string> {
+  for (let i = 0; i < 20; i++) {
+    const search = await fetch(
+      `${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+    ).then((r) => r.json());
+    const id = search.messages?.[0]?.ID;
+    if (id) {
+      const msg = await fetch(`${MAIL}/api/v1/message/${id}`)
+        .then((r) => r.json());
+      const m = /href="([^"]+)"/.exec(msg.HTML ?? '');
+      if (m) return m[1].replaceAll('&amp;', '&');
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error('confirmation email not found');
+}

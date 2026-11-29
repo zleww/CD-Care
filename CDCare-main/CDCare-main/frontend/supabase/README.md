@@ -79,10 +79,11 @@ only, so the seed can hold applications; it is not approved content.
   a migration. Document types and requirement sets are seed data until
   OD-10 is decided.
 
-## Not verified yet
+## Verified
 
-The migrations and tests were checked on plain Postgres 16 with a
-minimal stand-in for the Supabase `auth` and `storage` schemas, because
-Docker was not available. Run `supabase db reset` and
-`supabase test db` once on a machine with Docker before relying on
-them.
+2026-11-28: `supabase start`, migrations, seed and `supabase test db`
+(39/39) ran on Supabase CLI 3.4.0 with Docker. CLI 3.x renamed the
+`[inbucket]` section to `[local_smtp]` in `config.toml`.
+
+If image pulls from `public.ecr.aws` are blocked on your network, set
+`SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io` before `supabase start`.

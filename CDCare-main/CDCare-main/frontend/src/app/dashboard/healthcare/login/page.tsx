@@ -3,19 +3,29 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { afterSignIn, signIn } from '@/lib/auth-client';
 import { Mail, Lock, ArrowRight, ArrowLeft } from 'lucide-react';
 
 export default function HealthcareLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleHealthcareLogin = (e: React.FormEvent) => {
+  const handleHealthcareLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) return;
+    if (!email || !password || loading) return;
 
-    // Redirect to Healthcare Portal Dashboard
-    router.push('/dashboard/healthcare');
+    setLoading(true);
+    setError('');
+    const result = await signIn(email, password, 'employer');
+    setLoading(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    router.replace(afterSignIn(result.data.redirectTo));
   };
 
   return (
@@ -78,8 +88,10 @@ export default function HealthcareLoginPage() {
             </div>
           </div>
 
+          {error && <p role="alert" className="text-red-400 text-xs">{error}</p>}
           <button
             type="submit"
+            disabled={loading}
             className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all shadow-lg shadow-emerald-600/20 mt-2"
           >
             Access Employer Hub <ArrowRight className="w-4 h-4" />

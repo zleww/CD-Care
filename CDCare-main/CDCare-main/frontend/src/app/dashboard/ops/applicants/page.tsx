@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { useRouter, usePathname } from 'next/navigation';
+import { signOut } from '@/lib/auth-client';
 import { 
   Search, Filter, LayoutDashboard, Users, 
   LogOut, ChevronRight 
@@ -49,7 +50,7 @@ export default function ApplicantsPage() {
             </a>
           </nav>
         </div>
-        <button onClick={() => router.push('/')} className="flex items-center gap-3 px-4 text-slate-500 hover:text-rose-400 transition-colors">
+        <button onClick={async () => { await signOut(); router.replace('/'); }} className="flex items-center gap-3 px-4 text-slate-500 hover:text-rose-400 transition-colors">
           <LogOut className="w-5 h-5" /> Logout
         </button>
       </aside>
