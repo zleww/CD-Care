@@ -32,8 +32,9 @@ Never commit real keys.
 | `migrations/..0700_audit_notifications` | audit trail, notification outbox |
 | `migrations/..0800_rls` | RLS helpers, grants, policies, worker decision view |
 | `migrations/..0900_storage` | private `credentials` bucket and policy |
+| `migrations/20261129000100_intake_workflow` | intake workflow functions (create, save draft, submit, withdraw, assign, start review, decide) |
 | `seed.sql` | synthetic users, orgs, 18 draft requirement sets, demo case |
-| `tests/database/` | pgTAP schema and access tests |
+| `tests/database/` | pgTAP schema, access and intake workflow tests |
 
 ## Rules for new migrations
 
@@ -54,7 +55,7 @@ Local only. Every account uses the password `password123`:
 | Email | Role |
 |---|---|
 | `worker.a@example.test` | worker, nurse x Germany, credentials in review |
-| `worker.b@example.test` | worker, nurse x Germany, intake draft |
+| `worker.b@example.test` | worker, nurse x Germany, intake draft (ID not uploaded) |
 | `reviewer.assigned@example.test` | ops reviewer assigned to A's case |
 | `reviewer.other@example.test` | ops reviewer, not assigned |
 | `admin@example.test` | ops admin with applicant-file permission |

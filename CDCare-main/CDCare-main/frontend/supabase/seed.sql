@@ -208,6 +208,18 @@ select '00000000-0000-4000-d000-00000000000a', ri.id, ri.document_type,
 from public.requirement_items ri
 where ri.set_id = '00000000-0000-4000-c000-000000000001';
 
+-- Worker B's intake checklist (the ID document), as the intake
+-- workflow creates it for new applications.
+insert into public.application_requirements (application_id,
+  requirement_item_id, document_type, stage, is_required,
+  needs_translation, validity_months, level, sort_order)
+select '00000000-0000-4000-d000-00000000000b', ri.id, ri.document_type,
+  ri.stage, ri.is_required, ri.needs_translation, ri.validity_months,
+  ri.level, ri.sort_order
+from public.requirement_items ri
+where ri.set_id = '00000000-0000-4000-c000-000000000001'
+  and ri.stage = 'intake';
+
 insert into public.credentials (id, application_requirement_id,
   application_id, worker_id)
 select

@@ -280,3 +280,89 @@ async function confirmationLink(email: string): Promise<string> {
   }
   throw new Error('confirmation email not found');
 }
+
+describe('intake API: denials and contracts', () => {
+  const APP_B = '00000000-0000-4000-d000-00000000000b';
+
+  async function send(method: string, path: string, body: unknown,
+    jar?: Jar, extra: Record<string, string> = {}) {
+    return fetch(APP + path, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: APP,
+        ...(jar ? { Cookie: jar.header() } : {}),
+        ...extra,
+      },
+      body: JSON.stringify(body),
+      redirect: 'manual',
+    });
+  }
+
+  it('anonymous gets 401 on the queue and the intake view', async () => {
+    expect((await get('/api/ops/intake-queue')).status).toBe(401);
+    expect((await get(`/api/applications/${APP_B}/intake`)).status)
+      .toBe(401);
+  });
+
+  it('a worker gets 403 on the ops queue', async () => {
+    const { jar } = await signIn(EMAILS.workerB, 'worker');
+    const res = await get('/api/ops/intake-queue', jar);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({
+      error: { code: 'forbidden' },
+    });
+  });
+
+  it.each([
+    ['another worker', EMAILS.workerA, 'worker'],
+    ['an unrelated employer', EMAILS.employer, 'employer'],
+    ['an unassigned reviewer', EMAILS.reviewerOther, 'ops'],
+  ])('%s gets 404 on worker B intake', async (_l, email, portal) => {
+    const { jar } = await signIn(email, portal);
+    expect((await get(`/api/applications/${APP_B}/intake`, jar))
+      .status).toBe(404);
+    const res = await send('PATCH', `/api/applications/${APP_B}/intake`,
+      { expectedVersion: 1, answers: { yearsExperience: 1 } }, jar);
+    expect(res.status).toBe(404);
+  });
+
+  it('submit needs an Idempotency-Key header', async () => {
+    const { jar } = await signIn(EMAILS.workerB, 'worker');
+    const res = await send('POST',
+      `/api/applications/${APP_B}/intake/submit`,
+      { expectedVersion: 1 }, jar);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toContain('no-store');
+  });
+
+  it('writes from another site are refused', async () => {
+    const { jar } = await signIn(EMAILS.workerB, 'worker');
+    const res = await send('PATCH', `/api/applications/${APP_B}/intake`,
+      { expectedVersion: 1, answers: { yearsExperience: 1 } }, jar,
+      { Origin: 'https://evil.example' });
+    expect(res.status).toBe(403);
+  });
+
+  it('invalid draft fields return field errors', async () => {
+    const { jar } = await signIn(EMAILS.workerB, 'worker');
+    const res = await send('PATCH', `/api/applications/${APP_B}/intake`,
+      { expectedVersion: 1, answers: { englishLevel: 'Z9' } }, jar);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      error: { code: 'validation_error' },
+    });
+  });
+
+  it('the owner reads the intake view without internal fields',
+    async () => {
+      const { jar } = await signIn(EMAILS.workerB, 'worker');
+      const res = await get(`/api/applications/${APP_B}/intake`, jar);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.application.id).toBe(APP_B);
+      expect(body.checklist[0].documentType).toBe('ph_gov_id');
+      expect(JSON.stringify(body)).not.toMatch(
+        /internalNote|reviewerId|addressText/);
+    });
+});
