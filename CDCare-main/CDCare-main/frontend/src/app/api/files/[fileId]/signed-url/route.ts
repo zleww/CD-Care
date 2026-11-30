@@ -10,8 +10,8 @@ import { createUserClient } from '@/server/identity/supabase';
 
 // POST /api/files/:fileId/signed-url: a 60 second download link. The
 // owner, the assigned reviewer (clean scan) or an ops admin with the
-// file permission (clean scan). POST because each issue writes an
-// audit event.
+// file permission and a live case grant (clean scan). POST because
+// each issue writes an audit event.
 export async function POST(
   request: NextRequest,
   ctx: { params: Promise<{ fileId: string }> },

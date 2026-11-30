@@ -56,6 +56,7 @@ export type GlobalAction =
   | 'queue.read'
   | 'audit.read'
   | 'staff.manage'
+  | 'staff.list'
   | 'employer_org.approve'
   | 'requirement_set.manage';
 
@@ -139,6 +140,7 @@ function authorizeGlobal(actor: Actor, action: GlobalAction): Decision {
       return isOpsStaff(actor) ? ALLOW : deny(403, 'ops_only');
     case 'audit.read':
     case 'staff.manage':
+    case 'staff.list':
     case 'employer_org.approve':
     case 'requirement_set.manage':
       return isOpsAdmin(actor) ? ALLOW : deny(403, 'ops_admin_only');

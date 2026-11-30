@@ -1,9 +1,19 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { signOut } from '@/lib/auth-client';
+import type { OpsSessionView } from '@/lib/contracts/ops';
+import { loadQueues, opsApi, type QueueRow } from '@/lib/ops-client';
+import {
+  ageLabel,
+  destinationLabel,
+  professionLabel,
+  stageLabel,
+  statusLabel,
+  statusTone,
+} from './ops-labels';
 import { 
   Users, ShieldCheck, Clock, CheckCircle2, AlertTriangle, 
   Search, Lock, Building2, UserCheck, UserX, Mail, RefreshCw, LogOut, ArrowRight, X, Shield
@@ -12,15 +22,6 @@ import {
   useLocalStorageItem,
   parseStoredArray,
 } from '@/lib/useLocalStorageItem';
-
-interface Candidate {
-  id: string;
-  name: string;
-  role: string;
-  country: string;
-  status: 'Under Review' | 'Verified' | 'Flagged';
-  submitted: string;
-}
 
 interface HealthcareInquiry {
   id: string;
@@ -38,13 +39,8 @@ interface SystemUser {
   clearance: 'Granted' | 'Revoked';
 }
 
-const INITIAL_CANDIDATES: Candidate[] = [
-  { id: 'CD-94021', name: 'Jane Marie Doe', role: 'RN', country: 'Germany', status: 'Under Review', submitted: '2h ago' },
-  { id: 'CD-94022', name: 'Mark Ramos', role: 'Caregiver', country: 'United Kingdom', status: 'Flagged', submitted: '5h ago' },
-  { id: 'CD-94023', name: 'Sarah Jenkins', role: 'RN', country: 'United States', status: 'Verified', submitted: '1d ago' },
-  { id: 'CD-94024', name: 'Paulo Santos', role: 'RN', country: 'Australia', status: 'Under Review', submitted: '3h ago' },
-];
-
+// Sample accounts for the user management tab. Staff management has no
+// backend yet; this tab is still prototype data (ops admins only).
 const INITIAL_SYSTEM_USERS: SystemUser[] = [
   { id: 'USR-101', name: 'Elena Rostova', email: 'elena@cdcare.com', role: 'Super Admin', clearance: 'Granted' },
   { id: 'USR-102', name: 'Marcus Vance', email: 'marcus@cdcare.com', role: 'Standard Admin', clearance: 'Granted' },
@@ -56,19 +52,24 @@ const INITIAL_SYSTEM_USERS: SystemUser[] = [
 export default function OpsDashboardPage() {
   const router = useRouter();
 
-  // Tiered Access Control State (Super Admin vs. Standard Admin)
-  const [currentUserRole, setCurrentUserRole] = useState<'Super Admin' | 'Standard Admin'>('Super Admin');
+  // Access tier comes from the server (ops admin or reviewer); the
+  // browser cannot switch it.
+  const [me, setMe] = useState<OpsSessionView | null>(null);
+  const currentUserRole: 'Super Admin' | 'Standard Admin' =
+    me?.isAdmin ? 'Super Admin' : 'Standard Admin';
   const [activeTab, setActiveTab] = useState<'triage' | 'healthcare_log' | 'user_management'>('triage');
 
   // Dashboard Data States
-  const [candidates, setCandidates] = useState<Candidate[]>(INITIAL_CANDIDATES);
+  const [candidates, setCandidates] = useState<QueueRow[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [usersList, setUsersList] = useState<SystemUser[]>(INITIAL_SYSTEM_USERS);
   const [searchTerm, setSearchTerm] = useState('');
   const [userSearchTerm, setUserSearchTerm] = useState('');
 
   // Selected Candidate Drawer State
-  const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
-  const [auditComment, setAdminComment] = useState('');
+  const [selectedCandidate, setSelectedCandidate] =
+    useState<QueueRow | null>(null);
   const [showToast, setShowToast] = useState<string | null>(null);
 
   // Read Healthcare Inquiries from Local Storage
@@ -80,6 +81,19 @@ export default function OpsDashboardPage() {
     );
     return parsed ?? [];
   }, [savedInquiries]);
+
+  // Live review queues: assigned cases for reviewers, all for admins.
+  useEffect(() => {
+    let live = true;
+    Promise.all([opsApi.me(), loadQueues()]).then(([who, queues]) => {
+      if (!live) return;
+      if (who.ok) setMe(who.data);
+      if (queues.ok) setCandidates(queues.data);
+      else setLoadError(queues.message);
+      setLoading(false);
+    });
+    return () => { live = false; };
+  }, []);
 
   const triggerToast = (msg: string) => {
     setShowToast(msg);
@@ -113,24 +127,16 @@ export default function OpsDashboardPage() {
     );
   };
 
-  // Candidate Audit Actions (Approve / Flag)
-  const handleAuditDecision = (status: 'Verified' | 'Flagged') => {
-    if (!selectedCandidate) return;
-
-    setCandidates((prev) =>
-      prev.map((c) => (c.id === selectedCandidate.id ? { ...c, status } : c))
-    );
-
-    triggerToast(`Candidate ${selectedCandidate.id} status updated to ${status}.`);
-    setAdminComment('');
-    setSelectedCandidate(null);
-  };
-
+  const term = searchTerm.toLowerCase();
   const filteredCandidates = candidates.filter(
     (c) =>
-      c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.id.toLowerCase().includes(searchTerm.toLowerCase())
+      c.publicRef.toLowerCase().includes(term) ||
+      professionLabel(c.profession).toLowerCase().includes(term) ||
+      destinationLabel(c.destination).toLowerCase().includes(term)
   );
+  const assigneeLabel = (c: QueueRow) =>
+    !c.assigneeId ? 'Unassigned'
+      : c.assigneeId === me?.userId ? 'Assigned to you' : 'Assigned';
 
   const filteredUsers = usersList.filter(
     (u) =>
@@ -224,27 +230,28 @@ export default function OpsDashboardPage() {
           <div className="p-2 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-2 text-xs">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2">Access Tier:</span>
             <button
-              onClick={() => setCurrentUserRole('Super Admin')}
+              type="button"
+              disabled
+              aria-pressed={currentUserRole === 'Super Admin'}
               className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
                 currentUserRole === 'Super Admin'
                   ? 'bg-purple-600 text-white shadow-lg shadow-purple-600/30'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              Super Admin
+              Ops Admin
             </button>
             <button
-              onClick={() => {
-                setCurrentUserRole('Standard Admin');
-                if (activeTab === 'user_management') setActiveTab('triage');
-              }}
+              type="button"
+              disabled
+              aria-pressed={currentUserRole === 'Standard Admin'}
               className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
                 currentUserRole === 'Standard Admin'
                   ? 'bg-slate-700 text-white'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              Standard Admin
+              Reviewer
             </button>
           </div>
         </header>
@@ -253,19 +260,20 @@ export default function OpsDashboardPage() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="p-5 rounded-2xl bg-slate-900/60 border border-white/10 space-y-1">
             <span className="text-2xl font-extrabold text-purple-400">{candidates.length}</span>
-            <p className="text-xs text-slate-400 font-medium">Total Applicants</p>
+            <p className="text-xs text-slate-400 font-medium">Open Cases</p>
           </div>
           <div className="p-5 rounded-2xl bg-slate-900/60 border border-white/10 space-y-1">
             <span className="text-2xl font-extrabold text-cyan-400">
-              {candidates.filter((c) => c.status === 'Under Review').length}
+              {candidates.filter((c) =>
+                c.status === 'submitted' || c.status === 'in_review').length}
             </span>
             <p className="text-xs text-slate-400 font-medium">Pending Review</p>
           </div>
           <div className="p-5 rounded-2xl bg-slate-900/60 border border-white/10 space-y-1">
             <span className="text-2xl font-extrabold text-rose-400">
-              {candidates.filter((c) => c.status === 'Flagged').length}
+              {candidates.filter((c) => c.status === 'action_required').length}
             </span>
-            <p className="text-xs text-slate-400 font-medium">Flagged Documents</p>
+            <p className="text-xs text-slate-400 font-medium">Waiting on Worker</p>
           </div>
           <div className="p-5 rounded-2xl bg-slate-900/60 border border-white/10 space-y-1">
             <span className="text-2xl font-extrabold text-emerald-400">{inquiries.length}</span>
@@ -285,7 +293,7 @@ export default function OpsDashboardPage() {
                 <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
                 <input
                   type="text"
-                  placeholder="Filter by name or ID..."
+                  placeholder="Filter by ID, role or country..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full bg-slate-900/80 border border-white/10 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500"
@@ -298,7 +306,7 @@ export default function OpsDashboardPage() {
                 <thead className="bg-white/5 border-b border-white/10 text-slate-400 uppercase font-semibold text-[10px]">
                   <tr>
                     <th className="p-4">Candidate ID</th>
-                    <th className="p-4">Full Name</th>
+                    <th className="p-4">Review</th>
                     <th className="p-4">Specialization</th>
                     <th className="p-4">Target Country</th>
                     <th className="p-4">Status</th>
@@ -306,21 +314,34 @@ export default function OpsDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
+                  {(loading || loadError || filteredCandidates.length === 0) && (
+                    <tr>
+                      <td colSpan={6} className="p-6 text-center text-slate-400">
+                        {loading ? 'Loading review queue...'
+                          : loadError ?? 'No open cases.'}
+                      </td>
+                    </tr>
+                  )}
                   {filteredCandidates.map((candidate) => (
-                    <tr key={candidate.id} className="hover:bg-white/[0.02] transition-colors">
-                      <td className="p-4 font-mono text-cyan-400 font-bold">{candidate.id}</td>
-                      <td className="p-4 font-semibold text-white">{candidate.name}</td>
-                      <td className="p-4">{candidate.role}</td>
-                      <td className="p-4">{candidate.country}</td>
+                    <tr key={`${candidate.stage}-${candidate.applicationId}`} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="p-4 font-mono text-cyan-400 font-bold">{candidate.publicRef}</td>
+                      <td className="p-4 font-semibold text-white">
+                        {stageLabel(candidate.stage)}
+                        <span className="block text-[10px] text-slate-500 font-normal">
+                          {assigneeLabel(candidate)} • {ageLabel(candidate.reviewAgeHours)}
+                        </span>
+                      </td>
+                      <td className="p-4">{professionLabel(candidate.profession)}</td>
+                      <td className="p-4">{destinationLabel(candidate.destination)}</td>
                       <td className="p-4">
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
-                          candidate.status === 'Verified'
+                          statusTone(candidate.status) === 'good'
                             ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                            : candidate.status === 'Flagged'
+                            : statusTone(candidate.status) === 'bad'
                             ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
                             : 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30'
                         }`}>
-                          {candidate.status}
+                          {statusLabel(candidate.status)}
                         </span>
                       </td>
                       <td className="p-4 text-right flex items-center justify-end gap-2">
@@ -331,7 +352,7 @@ export default function OpsDashboardPage() {
                           Quick Review
                         </button>
                         <button
-                          onClick={() => router.push(`/dashboard/ops/applicants/${candidate.id}`)}
+                          onClick={() => router.push(`/dashboard/ops/applicants/${candidate.applicationId}`)}
                           className="px-3.5 py-1.5 rounded-xl bg-purple-600/20 hover:bg-purple-600 text-purple-300 hover:text-white border border-purple-500/30 text-xs font-semibold transition-all cursor-pointer flex items-center gap-1"
                         >
                           Audit Vault <ArrowRight className="w-3 h-3" />
@@ -499,44 +520,41 @@ export default function OpsDashboardPage() {
               <span className="text-[10px] font-bold uppercase tracking-wider text-purple-400 bg-purple-500/10 px-2.5 py-0.5 rounded-full border border-purple-500/20">
                 Audit Workspace
               </span>
-              <h3 className="text-xl font-bold text-white pt-1">{selectedCandidate.name}</h3>
-              <p className="text-xs text-slate-400">{selectedCandidate.id} • {selectedCandidate.role} ({selectedCandidate.country})</p>
+              <h3 className="text-xl font-bold text-white pt-1">{selectedCandidate.publicRef}</h3>
+              <p className="text-xs text-slate-400">
+                {professionLabel(selectedCandidate.profession)} ({destinationLabel(selectedCandidate.destination)})
+              </p>
             </div>
 
             <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2 text-xs">
-              <p className="font-semibold text-slate-200">Required Document Checklist:</p>
+              <p className="font-semibold text-slate-200">Case Summary:</p>
               <ul className="space-y-1 text-slate-400 pl-2">
-                <li>• Philippine GOV ID: <span className="text-emerald-400 font-bold">Uploaded</span></li>
-                <li>• Police / NBI Clearance: <span className="text-emerald-400 font-bold">Uploaded</span></li>
-                <li>• Board / Language Cert: <span className="text-cyan-400 font-bold">Pending Review</span></li>
+                <li>• Review: <span className="text-cyan-400 font-bold">{stageLabel(selectedCandidate.stage)}</span></li>
+                <li>• Status: <span className="text-cyan-400 font-bold">{statusLabel(selectedCandidate.status)}</span></li>
+                <li>• Assignment: <span className="text-cyan-400 font-bold">{assigneeLabel(selectedCandidate)}</span></li>
+                <li>• Waiting since: <span className="text-cyan-400 font-bold">{ageLabel(selectedCandidate.reviewAgeHours)}</span></li>
               </ul>
             </div>
 
-            <div>
-              <label className="block text-slate-400 text-xs mb-1 font-medium">Rejection Reason / Ops Audit Comment</label>
-              <textarea
-                rows={2}
-                placeholder="Log specific rejection reason if flagging (e.g. Blurry scan)..."
-                value={auditComment}
-                onChange={(e) => setAdminComment(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-purple-500"
-              />
-            </div>
+            <p className="text-xs text-slate-400">
+              Decisions are made per document in the audit vault, where the
+              exact file version is shown.
+            </p>
 
             <div className="pt-2 flex gap-3">
               <button
                 type="button"
-                onClick={() => handleAuditDecision('Flagged')}
-                className="w-1/2 py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-bold border border-rose-500/30 cursor-pointer transition-all"
+                onClick={() => setSelectedCandidate(null)}
+                className="w-1/2 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold border border-white/10 cursor-pointer transition-all"
               >
-                Flag / Reject
+                Close
               </button>
               <button
                 type="button"
-                onClick={() => handleAuditDecision('Verified')}
-                className="w-1/2 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/30 cursor-pointer transition-all"
+                onClick={() => router.push(`/dashboard/ops/applicants/${selectedCandidate.applicationId}`)}
+                className="w-1/2 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-lg shadow-purple-600/30 cursor-pointer transition-all"
               >
-                Approve Clearance
+                Open Audit Vault
               </button>
             </div>
           </div>
