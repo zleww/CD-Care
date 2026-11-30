@@ -15,6 +15,10 @@ export const HEALTHCARE_SIGNUP = `${HEALTHCARE_PORTAL}/signup`;
 export const OPS_PORTAL = '/dashboard/ops';
 export const OPS_LOGIN = `${OPS_PORTAL}/login`;
 
+// Ops admin area. Part of the ops portal (same sign-in); every page
+// also checks the ops_admin role on the server and 404s otherwise.
+export const ADMIN_PORTAL = '/dashboard/admin';
+
 // Kept for existing imports; points at the real employer portal now.
 export const EMPLOYER_PORTAL = HEALTHCARE_PORTAL;
 
@@ -50,7 +54,7 @@ export function portalForPath(pathname: string): PortalName | null {
   const owns = (base: string) =>
     path === base || path.startsWith(`${base}/`);
   if (owns(DASHBOARD_WORKER)) return 'worker';
-  if (owns(OPS_PORTAL)) return 'ops';
+  if (owns(OPS_PORTAL) || owns(ADMIN_PORTAL)) return 'ops';
   if (owns(HEALTHCARE_PORTAL)) return 'employer';
   return null;
 }
@@ -60,8 +64,10 @@ export function safeNextPath(
   next: string | null | undefined,
   fallback: string,
 ): string {
+  // Control characters are refused too: browsers drop tabs and
+  // newlines, so "/<tab>/evil.example" would become "//evil.example".
   if (!next || !next.startsWith('/') || next.startsWith('//')
-    || next.includes('\\')) {
+    || next.includes('\\') || /[\u0000-\u001f\u007f]/.test(next)) {
     return fallback;
   }
   return next;
@@ -78,6 +84,7 @@ const ROUTES = {
   EMPLOYER_PORTAL,
   OPS_PORTAL,
   OPS_LOGIN,
+  ADMIN_PORTAL,
   HOME,
   LOGIN,
 };

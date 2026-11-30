@@ -13,7 +13,8 @@ import {
   statusLabel,
   statusTone,
 } from './ops-labels';
-import { Building2, Info, Search, X } from 'lucide-react';
+import { ArrowRight, Building2, Info, Search, X } from 'lucide-react';
+import { ADMIN_PORTAL } from '@/lib/routes';
 import {
   BentoGrid,
   BentoTile,
@@ -274,6 +275,15 @@ export default function OpsDashboardPage() {
       eyebrow={me ? (me.isAdmin ? 'Ops admin' : 'Reviewer') : 'Ops'}
       title="Overview"
       intro="Open reviews and requests from employers."
+      actions={me?.isAdmin && (
+        <Link
+          href={ADMIN_PORTAL}
+          className="inline-flex min-h-11 items-center gap-2 rounded-control text-sm font-medium text-accent hover:underline"
+        >
+          Admin area
+          <ArrowRight aria-hidden className="size-4" />
+        </Link>
+      )}
     >
       {showToast && (
         <div

@@ -10,7 +10,9 @@ import { BrandMark } from '@/components/BrandMark';
 import { Button, cn, type Tone } from '@/components/ui';
 import type { Tone as OpsTone } from './ops-labels';
 
-const NAV = [
+type NavItem = { href: string; label: string };
+
+const NAV: NavItem[] = [
   { href: OPS_PORTAL, label: 'Overview' },
   { href: `${OPS_PORTAL}/applicants`, label: 'Applicants' },
 ];
@@ -21,18 +23,25 @@ export function pillTone(t: OpsTone): Tone {
 }
 
 // Top bar + page heading for every Ops screen. A top bar instead of
-// a sidebar so the console also works on a phone.
+// a sidebar so the console also works on a phone. The admin area
+// passes its own nav, home and badge.
 export function OpsShell({
   eyebrow,
   title,
   intro,
   actions,
+  nav = NAV,
+  home = OPS_PORTAL,
+  badge = 'Ops',
   children,
 }: {
   eyebrow?: string;
   title: string;
   intro?: string;
   actions?: ReactNode;
+  nav?: NavItem[];
+  home?: string;
+  badge?: string;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -42,16 +51,16 @@ export function OpsShell({
     <div className="min-h-screen bg-canvas font-ui text-ink">
       <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-4 sm:px-8 lg:pb-14">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <BrandMark href={OPS_PORTAL} suffix="Ops" />
-          <nav aria-label="Ops" className="order-last w-full sm:order-none sm:w-auto">
-            <ul className="flex gap-1 rounded-control bg-neutral-soft p-1">
-              {NAV.map((n) => {
+          <BrandMark href={home} suffix={badge} />
+          <nav aria-label={badge} className="order-last w-full sm:order-none sm:w-auto">
+            <ul className="grid grid-cols-2 gap-1 rounded-control bg-neutral-soft p-1 sm:flex">
+              {nav.map((n) => {
                 const active =
-                  n.href === OPS_PORTAL
-                    ? pathname === OPS_PORTAL
+                  n.href === home
+                    ? pathname === home
                     : pathname.startsWith(n.href);
                 return (
-                  <li key={n.href} className="flex-1 sm:flex-none">
+                  <li key={n.href} className="whitespace-nowrap sm:flex-none">
                     <Link
                       href={n.href}
                       aria-current={active ? 'page' : undefined}
