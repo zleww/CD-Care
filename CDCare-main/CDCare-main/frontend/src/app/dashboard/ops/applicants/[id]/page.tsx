@@ -312,7 +312,7 @@ export default function CandidateProfilePage(
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-6">
 
         {/* LEFT PANE (66% WIDTH): DOCUMENT PREVIEWER */}
-        <div className="lg:col-span-8 rounded-card border border-line bg-surface p-5 sm:p-6 space-y-4 flex flex-col justify-between min-h-[500px]">
+        <div className="lg:col-span-8 lg:sticky lg:top-4 lg:self-start rounded-card border border-line bg-surface p-5 sm:p-6 space-y-4 flex flex-col">
           <div className="space-y-2 border-b border-line pb-4 flex justify-between items-center">
             <div>
               <span className="text-sm font-semibold text-accent bg-info-soft px-2.5 py-0.5 rounded-full border border-line">
@@ -328,7 +328,7 @@ export default function CandidateProfilePage(
           </div>
 
           {/* FILE ACCESS */}
-          <div className="flex-1 bg-neutral-soft border border-line rounded-control p-8 flex flex-col items-center justify-center space-y-3 text-center">
+          <div className="bg-neutral-soft border border-line rounded-control px-6 py-12 flex flex-col items-center justify-center space-y-3 text-center">
             <FileText aria-hidden className="size-12 text-ink-muted" />
             {stage === 'credentials' && item && (
               <>
@@ -585,7 +585,7 @@ export default function CandidateProfilePage(
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="internal-note" className={label}>
-                    Internal Note (ops only)
+                    Internal note (ops only)
                   </label>
                   <textarea id="internal-note" rows={2} className={field}
                     placeholder="Never shown to the worker."
