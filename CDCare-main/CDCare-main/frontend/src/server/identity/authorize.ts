@@ -45,6 +45,9 @@ export type FileFacts = {
   // Item can take a new upload (credentials draft, or outcome
   // resubmission_requested / rejected / expired).
   itemOpen: boolean;
+  // The caller (an ops admin) holds a live, case-scoped escalation
+  // grant for this application (OD-32). Absent means no.
+  escalationGrant?: boolean;
 };
 
 export type GlobalAction =
@@ -66,7 +69,12 @@ export type ApplicationAction =
   | 'intake.start_review'
   | 'intake.decide'
   | 'credentials.submit'
+  | 'credentials.start_review'
   | 'credentials.decide'
+  | 'credentials.reject_application'
+  | 'files.request_access'
+  | 'reconsideration.request'
+  | 'reconsideration.decide'
   | 'review.read_internal_note';
 
 export type FileAction =
@@ -212,8 +220,30 @@ function authorizeApplication(
       return reviewerInState(rel, app, 'intake', 'submitted');
     case 'intake.decide':
       return reviewerInState(rel, app, 'intake');
+    case 'credentials.start_review':
+      return reviewerInState(rel, app, 'credentials', 'submitted');
     case 'credentials.decide':
       return reviewerInState(rel, app, 'credentials');
+    // OD-29: an exception for ops admins, never the assigned reviewer.
+    case 'credentials.reject_application':
+      if (rel !== 'admin') return deny(403, 'ops_admin_only');
+      return inState(app, 'credentials',
+        ['submitted', 'in_review', 'action_required'])
+        ? ALLOW
+        : deny(409, 'invalid_state');
+    // OD-32: case-scoped escalation grant, admins with the permission.
+    case 'files.request_access':
+      if (rel !== 'admin') return deny(403, 'ops_admin_only');
+      return hasApplicantFileAccess(actor)
+        ? ALLOW
+        : deny(403, 'file_permission_required');
+    case 'reconsideration.request':
+      if (rel !== 'owner') return deny(403, 'owner_only');
+      return app.status === 'rejected'
+        ? ALLOW
+        : deny(409, 'invalid_state');
+    case 'reconsideration.decide':
+      return rel === 'admin' ? ALLOW : deny(403, 'ops_admin_only');
   }
 }
 
@@ -231,14 +261,25 @@ function authorizeFile(
     case 'file.upload':
       if (rel !== 'owner') return deny(403, 'owner_only');
       return file.itemOpen ? ALLOW : deny(409, 'item_closed');
-    case 'file.read_content':
+    case 'file.read_content': {
       if (rel === 'owner') return ALLOW;
-      if (rel === 'admin' && !hasApplicantFileAccess(actor)) {
-        return deny(403, 'file_permission_required');
+      // OD-32: the assigned reviewer opens files of their own case. An
+      // ops admin needs the file permission and a live grant for this
+      // case; there is no global admin file access.
+      const assigned = actor.kind === 'user'
+        && file.application.assignedReviewerId === actor.userId;
+      if (rel === 'admin' && !assigned) {
+        if (!hasApplicantFileAccess(actor)) {
+          return deny(403, 'file_permission_required');
+        }
+        if (!file.escalationGrant) {
+          return deny(403, 'escalation_required');
+        }
       }
       // Reviewers never see a file before a clean scan (OD-08).
       return file.scanState === 'clean'
         ? ALLOW
         : deny(409, 'scan_not_clean');
+    }
   }
 }

@@ -1,5 +1,5 @@
--- Credential vault functions and storage policies (migration
--- 20261130000100): who may call them, and that the checks hold when
+-- Credential vault functions and storage policies (migrations
+-- 20261130000100 and 20261130000200): who may call them, and that the checks hold when
 -- the app server is bypassed.
 begin;
 select plan(16);
@@ -95,9 +95,15 @@ select throws_ok($$
     '00000000-0000-4000-a000-00000000000b/stray/x')$$,
   '42501', null, 'an unregistered path is refused');
 
--- Complete records a failure instead of raising: the object has no
--- size metadata, so it does not match the declared size.
+grant select on started to service_role;
+reset role;
+
+-- Complete (app server, service role since migration 20261130000200)
+-- records a failure instead of raising: the object has no size
+-- metadata, so it does not match the declared size.
+set local role service_role;
 select is((select public.vault_complete_upload(
+    '00000000-0000-4000-a000-00000000000b',
     ((select r ->> 'file_id' from started))::uuid, repeat('a', 64),
     'application/pdf') ->> 'failure_reason'),
   'size_mismatch', 'a mismatched object fails the upload');

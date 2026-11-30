@@ -5,9 +5,10 @@ import type { Actor } from '../identity/actor';
 import { authorize } from '../identity/authorize';
 import { denyToError } from '../intake/application-access';
 
-// Ops intake queue: live intake cases the caller may see. RLS limits
-// reviewers to cases assigned to them; ops admins see all. No personal
-// data: the case view loads that separately for allowed callers.
+// Ops review queues: live intake or credentials cases the caller may
+// see. RLS limits reviewers to cases assigned to them; ops admins see
+// all. No personal data: the case view loads that separately for
+// allowed callers.
 
 type Row = {
   status: QueueItem['caseStatus'];
@@ -30,9 +31,20 @@ type Row = {
 
 const HOUR = 3_600_000;
 
-export async function listIntakeQueue(
+export type CaseKind = 'intake' | 'credentials';
+
+export function listIntakeQueue(
   client: SupabaseClient,
   actor: Actor,
+  now: Date = new Date(),
+): Promise<QueueItem[]> {
+  return listReviewQueue(client, actor, 'intake', now);
+}
+
+export async function listReviewQueue(
+  client: SupabaseClient,
+  actor: Actor,
+  kind: CaseKind,
   now: Date = new Date(),
 ): Promise<QueueItem[]> {
   const d = authorize(actor, 'queue.read');
@@ -44,7 +56,7 @@ export async function listIntakeQueue(
       + 'applications!inner ( id, public_ref, profession, destination, '
       + 'status, submitted_at, version ), '
       + 'review_assignments ( reviewer_id, unassigned_at )')
-    .eq('case_kind', 'intake')
+    .eq('case_kind', kind)
     .neq('status', 'closed')
     .order('priority')
     .order('opened_at')

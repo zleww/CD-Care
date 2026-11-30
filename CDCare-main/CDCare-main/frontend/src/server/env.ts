@@ -2,11 +2,12 @@ import 'server-only';
 import { z } from 'zod';
 
 // Read once per process. Only the URL and anon key may be public; the
-// service-role key stays server-side and is not needed until audited
-// server functions arrive.
+// service-role key stays server-side and is read only by
+// serviceRoleKey(), for the few audited server-only calls.
 const schema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(20),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(20).optional(),
   NODE_ENV: z.enum(['development', 'production', 'test'])
     .default('development'),
 });
@@ -25,4 +26,14 @@ export function serverEnv(): ServerEnv {
   }
   cached = parsed.data;
   return cached;
+}
+
+// Throws when unset, so a missing key fails the one request that needs
+// it instead of every page.
+export function serviceRoleKey(): string {
+  const key = serverEnv().SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) {
+    throw new Error('Missing or invalid env: SUPABASE_SERVICE_ROLE_KEY');
+  }
+  return key;
 }

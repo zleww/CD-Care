@@ -4,7 +4,7 @@ Product and policy questions that must not be hard-coded as assumptions.
 Each needs an owner decision (and an adviser where noted). Record the
 answer, date and who decided, then update the affected docs.
 
-Status of this file: DRAFT, 2026-11-28.
+Status of this file: DRAFT, updated 2026-11-30.
 
 ## Decided
 
@@ -14,6 +14,11 @@ Status of this file: DRAFT, 2026-11-28.
 | D-02 | Pilot professions: nurse, caregiver, student. Allied is future | 2026-11-28 | Owner |
 | D-03 | Pilot destinations: Germany, UK, USA, Australia, Japan, Middle East (18 requirement sets) | 2026-11-28 | Owner |
 | D-04 | Upgrade Next.js 16.2.9 to 16.4.6 (and `eslint-config-next`) to clear the critical `npm audit` finding (was OD-17) | 2026-11-28 | Owner |
+| D-05 | OD-26 confirmed: the app server reads the upload, checks its type from the bytes and computes SHA-256; upload complete is service role only; the scan-result handler rejects a mismatched hash. Reviewer access stays blocked until a clean scan; the scanner itself is still OD-08 | 2026-11-30 | Owner (Jy) |
+| D-06 | OD-29: whole-application rejection is an exception. Assigned reviewers decide documents and request corrections; only an authorised ops admin rejects the whole application, for a documented case-level reason (confirmed forgery, required eligibility not met), with a worker-facing reason, an audit entry and a reconsideration route. Built in session 6 | 2026-11-30 | Owner (Jy) |
+| D-07 | OD-30: 24 months is the maximum age of a verification. Expiry is the earliest of the issuer's expiry, an approved freshness rule, or 24 months from verification. Issuer expiry for passports, expiring IDs and licences; freshness periods for police clearances, medical certificates and language evidence where the destination or receiving body requires one; none for diplomas, transcripts and past employment certificates unless a pathway requires it. Exact periods go in the approved checklists (OD-10) | 2026-11-30 | Owner (Jy) |
+| D-08 | OD-31: internal notes are included in the privacy review of a verified RA 10173 access request. Kept out of the routine dashboard and automatic export. The DPO reviews the notes by content, provides the worker's personal data within the right of access, redacts third-party information and documents any withholding | 2026-11-30 | Owner (Jy) |
+| D-09 | OD-32: ops admins get queue oversight; file access is case-scoped. Assigned reviewers open clean files of their own cases. An ops admin needing a file for an escalation gets explicit, time-limited access to that case with a recorded reason and an access log. Admins are assigned as reviewers only when they also hold the reviewer role. The admin file permission is off by default. Built in session 6 | 2026-11-30 | Owner (Jy) |
 
 ## Open
 
@@ -43,6 +48,7 @@ Status of this file: DRAFT, 2026-11-28.
 | OD-23 | Can a worker change name or date of birth after submitting intake? | Ops compares them with the ID document | Allowed for now (no lock). Proposed: lock after submit, changes through an Ops request. |
 | OD-24 | Is the ID document the only required intake item, and which IDs are accepted? | Submit is blocked until every required intake item has a file | Seed: `ph_gov_id` required at intake for nurse sets. Owner to confirm per pathway (OD-10). |
 | OD-25 | Who sends notifications, through which channel, and with what wording? | Workers need to know about decisions | Rows are queued `in_app` with a template code; no sender yet. |
-| OD-26 | Who computes the trusted file hash and type check? | The app server checks the leading bytes and hashes each upload, but a worker calling `vault_complete_upload` directly can send their own values for their own file | Files stay `pending` and hidden from reviewers until a scanner exists (OD-08). Before staff can open files (session 6): run complete with the service role only, or have the scanner re-hash and re-check the bytes. |
 | OD-27 | Clean-up of failed, expired and superseded file versions | Bytes from failed uploads stay in the bucket; old versions are kept for decision history. RA 10173 proportionality and retention (OD-06) | Keep everything for now. Add a service-role job that expires stale uploads (`private.vault_expire_stale()`), removes objects of failed or expired rows, and purges old versions per OD-06. |
 | OD-28 | Must consent be recorded before a worker uploads an ID or licence? | Government IDs are sensitive personal information under RA 10173 | Not enforced (consent text is DRAFT, OD-14, OD-22). Proposed: block upload initiate until `worker_profiles.consented_at` is set, once the text is approved. |
+| OD-33 | Escalation grants (D-09): who approves them, and for how long? | Today an ops admin with the file permission grants themselves access to one case for 60 minutes, with a reason | Self-service with a recorded reason, 60 minutes (`private.review_limits()`). Review grants weekly. Possible later: a second admin approves. |
+| OD-34 | Reconsideration (D-06): how long may a worker ask, and must a different admin decide it? | Fairness and four-eyes review | 30 days after the rejection; any ops admin may decide. Proposed: a different admin from the one who rejected, once Ops has more than one admin. |

@@ -50,8 +50,14 @@ export function denyToError(
   switch (d.status) {
     case 401:
       return new AppError(401, 'unauthenticated', 'Sign in again.');
+    // 403 is only given to callers who may know the record exists, so
+    // the reason code is safe to return.
     case 403:
-      return new AppError(403, 'forbidden', 'Not allowed.');
+      return new AppError(403, 'forbidden',
+        d.reason === 'escalation_required'
+          ? 'Request access to this case before opening its files.'
+          : 'Not allowed.',
+        { reason: d.reason });
     case 404:
       return new AppError(404, 'not_found', 'Not found.');
     case 409:

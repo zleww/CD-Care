@@ -25,6 +25,8 @@ import {
   type Stage,
 } from '../identity/authorize';
 import { RateLimiter } from '../identity/rate-limit';
+import { serviceClient } from '../identity/service-client';
+import { activeGrantUntil } from '../reviews/file-grants';
 import {
   denyToError,
   requireApplication,
@@ -77,7 +79,7 @@ function userIdOf(actor: Actor): string {
 
 // Rows -------------------------------------------------------------------
 
-type FileRow = {
+export type FileRow = {
   id: string;
   version_no: number;
   original_name: string;
@@ -91,7 +93,8 @@ type FileRow = {
   superseded_at: string | null;
 };
 
-const FILE_COLUMNS = 'id, version_no, original_name, mime, size_bytes, '
+export const FILE_COLUMNS = 'id, version_no, original_name, mime, '
+  + 'size_bytes, '
   + 'upload_state, scan_state, failure_reason, initiated_at, '
   + 'completed_at, superseded_at';
 
@@ -125,7 +128,7 @@ type DecisionRow = {
   decided_at: string;
 };
 
-function toFileView(f: FileRow, currentId: string | null):
+export function toFileView(f: FileRow, currentId: string | null):
   FileVersionView {
   return {
     id: f.id,
@@ -462,6 +465,9 @@ async function requireFile(
     scanState: data.scan_state,
     // Complete records a closed item as a failed upload itself.
     itemOpen: true,
+    escalationGrant: action === 'file.read_content'
+      && !!(await activeGrantUntil(
+        client, actor, data.credentials.application_id)),
   });
   if (!d.allowed) throw denyToError(d);
   return { file: data, facts };
@@ -492,11 +498,15 @@ export async function completeUpload(
     ? await inspectObject(client, file)
     : { sha256: null, mime: null };
 
+  // Service role (OD-26): workers cannot call complete themselves, so
+  // the hash and type stored are the ones this server measured. The
+  // function still checks that the actor owns the file and the item.
   const out = unwrap<{
     file_id: string; version_no: number; upload_state: UploadState;
     scan_state: ScanState; failure_reason: FailureReason | null;
     replayed: boolean;
-  }>(await client.rpc('vault_complete_upload', {
+  }>(await serviceClient().rpc('vault_complete_upload', {
+    p_actor: userIdOf(actor),
     p_file_id: fileId,
     p_sha256: seen.sha256,
     p_sniffed_mime: seen.mime,
@@ -523,7 +533,12 @@ export async function completeUpload(
 
 // File access ---------------------------------------------------------------
 
-export async function ownFileUrl(
+// A 60 second download link. The owner signs with their own session
+// (storage read policy). Staff go through review_file_access(), which
+// checks assignment, or for an ops admin the file permission and a live
+// case grant (OD-32), and a clean scan, and writes the audit event; only then does the server sign with the
+// service role, because staff have no storage policy of their own.
+export async function fileUrl(
   client: SupabaseClient,
   actor: Actor,
   fileId: string,
@@ -531,16 +546,13 @@ export async function ownFileUrl(
   const { facts } = await requireFile(
     client, actor, fileId, 'file.read_content',
   );
-  // Staff signed URLs (assignment, file permission, clean scan) come
-  // with the review slice.
-  if (facts.ownerId !== userIdOf(actor)) {
-    throw new AppError(403, 'forbidden', 'Not allowed.',
-      { reason: 'owner_only' });
-  }
-  const path = unwrap<string>(await client.rpc('vault_file_access', {
-    p_file_id: fileId,
-  }));
-  const { data, error } = await client.storage.from(BUCKET)
+  const owner = facts.ownerId === userIdOf(actor);
+  const path = unwrap<string>(await client.rpc(
+    owner ? 'vault_file_access' : 'review_file_access',
+    { p_file_id: fileId },
+  ));
+  const signer = owner ? client : serviceClient();
+  const { data, error } = await signer.storage.from(BUCKET)
     .createSignedUrl(path, SIGNED_URL_SECONDS, { download: true });
   if (error || !data) {
     throw new AppError(500, 'internal', 'Could not open the file.');
