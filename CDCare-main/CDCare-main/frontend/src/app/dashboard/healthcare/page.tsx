@@ -1,13 +1,18 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { signOut } from '@/lib/auth-client';
-import { 
-  Users, Building2, Search, Plus, Briefcase, 
-  ShieldCheck, ArrowRight, X, CheckCircle2, Lock, Send, Trash2 
+import { HEALTHCARE_PORTAL, HOME } from '@/lib/routes';
+import {
+  Users, Search, Plus, Briefcase, LogOut,
+  ShieldCheck, ArrowRight, X, CheckCircle2, Lock, Send, Trash2,
 } from 'lucide-react';
+import { BrandMark } from '@/components/BrandMark';
+import {
+  BentoGrid, BentoTile, Button, EmptyState, Field, SelectField, Stat,
+  StatusPill,
+} from '@/components/ui';
 import {
   useLocalStorageItem,
   parseStoredArray,
@@ -97,6 +102,18 @@ const MOCK_CANDIDATES: Candidate[] = [
   }
 ];
 
+const COUNTRY_OPTIONS = [
+  'Germany', 'United Kingdom', 'United States', 'Australia', 'Japan',
+  'Middle East',
+].map((c) => ({ value: c, label: c }));
+
+const ROLE_OPTIONS = [
+  { value: 'All', label: 'All roles' },
+  { value: 'Nurse', label: 'Registered nurse' },
+  { value: 'Caregiver', label: 'Caregiver' },
+  { value: 'Allied Health', label: 'Allied health' },
+];
+
 const DEFAULT_FACILITY_JOBS: JobPost[] = [
   {
     id: 'job-1',
@@ -164,7 +181,7 @@ export default function HealthcarePortalPage() {
     const updatedJobs = myJobs.filter((job) => job.id !== jobId);
     setMyJobs(updatedJobs);
     localStorage.setItem('cdcare_job_posts', JSON.stringify(updatedJobs));
-    triggerToast('Job vacancy deleted successfully.');
+    triggerToast('Job post deleted.');
   };
 
   // Publish Job Vacancy Handler (Syncs to Landing Page Feed via localStorage)
@@ -192,7 +209,7 @@ export default function HealthcarePortalPage() {
     setDescription('');
     setShowPostModal(false);
 
-    triggerToast('Job Vacancy published! It is now live on the public Landing Page feed.');
+    triggerToast('Job posted. It now shows on the public job board.');
   };
 
   // Submit Candidate Introduction Inquiry to CDCare Ops
@@ -216,7 +233,7 @@ export default function HealthcarePortalPage() {
     const candidateCode = selectedCandidate.codeName;
     setSelectedCandidate(null);
 
-    triggerToast(`Placement Inquiry for ${candidateCode} routed to CDCare Operations!`);
+    triggerToast(`Request for ${candidateCode} sent to CD Care Ops.`);
   };
 
   // Filtered Candidates Matrix
@@ -229,388 +246,349 @@ export default function HealthcarePortalPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#060b19] text-white font-sans selection:bg-cyan-500 selection:text-black relative overflow-hidden">
-      {/* Background Ambient Glows */}
-      <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full bg-emerald-600/10 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[45vw] h-[45vw] rounded-full bg-cyan-600/10 blur-[120px] pointer-events-none" />
-
-      {/* Confirmation Toast Banner */}
+    <div className="min-h-screen bg-canvas font-ui text-ink">
       {showSuccessToast && (
-        <div className="fixed top-6 right-6 z-50 bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 px-5 py-3 rounded-2xl backdrop-blur-md shadow-2xl flex items-center gap-2 text-xs font-semibold animate-fade-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div
+          role="status"
+          className="fixed right-4 bottom-4 z-50 flex max-w-sm items-center gap-2 rounded-control bg-ink px-4 py-3 text-sm text-canvas shadow-lg motion-safe:animate-[pop_180ms_ease-out]"
+        >
+          <CheckCircle2 aria-hidden className="size-4 shrink-0" />
           <span>{showSuccessToast}</span>
         </div>
       )}
 
-      {/* TOP HEADER NAVIGATION */}
-      <header className="border-b border-white/10 bg-slate-950/70 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => router.push('/')}>
-            <Image src="/logo.png" alt="CDCare Logo" width={34} height={34} className="object-contain" priority />
-            <div>
-              <span className="font-bold text-lg text-white block leading-none">CDCare</span>
-              <span className="text-[10px] text-emerald-400 font-semibold tracking-wider uppercase">Institutional Healthcare Hub</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setShowPostModal(true)}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-emerald-600/20 cursor-pointer"
+      <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-4 sm:px-8 lg:pb-14">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <BrandMark href={HEALTHCARE_PORTAL} suffix="Employer" />
+          <div className="flex items-center gap-2">
+            <Button onClick={() => setShowPostModal(true)}>
+              <Plus aria-hidden className="size-4" />
+              <span className="hidden sm:inline">Post a job</span>
+              <span className="sm:hidden">Post</span>
+            </Button>
+            <Button
+              variant="secondary"
+              aria-label="Sign out"
+              onClick={async () => { await signOut(); router.replace(HOME); }}
             >
-              <Plus className="w-4 h-4" /> Post Facility Vacancy
-            </button>
-            <button
-              onClick={async () => { await signOut(); router.replace('/'); }}
-              className="text-xs text-slate-300 hover:text-white px-3 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-white/20 transition-all cursor-pointer"
-            >
-              Exit Hub
-            </button>
+              <LogOut aria-hidden className="size-4" />
+              <span className="hidden sm:inline">Sign out</span>
+            </Button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-8 space-y-10 relative z-10">
-
-        {/* HERO BANNER & STATS OVERVIEW */}
-        <div className="p-8 rounded-3xl bg-slate-900/80 border border-white/10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 backdrop-blur-md">
-          <div className="space-y-2 max-w-xl">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
-              Verified Institutional Talent Pool
-            </span>
-            <h1 className="text-2xl md:text-3xl font-extrabold text-white">
-              Sourcing Pre-screened Healthcare Professionals
+        <BentoGrid>
+          <BentoTile cols={2} className="justify-between gap-4">
+            <p className="text-eyebrow text-ink-muted uppercase">
+              Employer dashboard
+            </p>
+            <h1 className="font-display text-headline lg:text-hero">
+              Find pre-screened healthcare workers
             </h1>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Explore pre-verified Philippine nurses, caregivers, and medical specialists. All candidates undergo manual credential verification by CDCare Operations.
+            <p className="max-w-xl text-base text-ink-muted">
+              Browse Philippine nurses, caregivers and allied health
+              workers. CD Care Ops handles every introduction.
+            </p>
+          </BentoTile>
+          <BentoTile tone="accent" className="justify-end">
+            <Stat value={MOCK_CANDIDATES.length} label="Candidates listed" />
+          </BentoTile>
+          <BentoTile tone="muted" className="justify-end">
+            <Stat value={myJobs.length} label="Your open jobs" />
+          </BentoTile>
+        </BentoGrid>
+
+        <section aria-labelledby="talent-title" className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <h2 id="talent-title" className="flex items-center gap-2 font-display text-title">
+              <Users aria-hidden className="size-5 text-accent" />
+              Candidates
+            </h2>
+            <p className="text-sm text-ink-muted">
+              Sample profiles for the pilot. Names stay hidden until Ops
+              arranges an introduction.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 w-full md:w-auto">
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-center min-w-[120px]">
-              <p className="text-2xl font-extrabold text-emerald-400">{MOCK_CANDIDATES.length}</p>
-              <p className="text-[10px] text-slate-400 uppercase font-semibold mt-0.5">Verified Candidates</p>
-            </div>
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-center min-w-[120px]">
-              <p className="text-2xl font-extrabold text-cyan-400">{myJobs.length}</p>
-              <p className="text-[10px] text-slate-400 uppercase font-semibold mt-0.5">Active Job Posts</p>
-            </div>
-          </div>
-        </div>
-
-        {/* SECTION 1: SEARCH & MULTI-ATTRIBUTE CANDIDATE FILTERS */}
-        <section className="space-y-4">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <div>
-              <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                <Users className="w-5 h-5 text-emerald-400" /> Talent Directory
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Filter candidate pool by role specialization and target deployment country.</p>
-            </div>
-
-            {/* Filter Bar Controls */}
-            <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-              
-              {/* Search Field */}
-              <div className="relative flex-1 md:w-64">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  placeholder="Search specialization..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-slate-900/80 border border-white/10 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              {/* Role Filter */}
-              <select
-                value={selectedRole}
-                onChange={(e) => setSelectedRole(e.target.value)}
-                className="bg-slate-900 border border-white/10 text-white text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-500 cursor-pointer"
-              >
-                <option value="All">All Roles</option>
-                <option value="Nurse">Registered Nurse</option>
-                <option value="Caregiver">Caregiver Specialist</option>
-                <option value="Allied Health">Allied Health</option>
-              </select>
-
-              {/* Destination Filter */}
-              <select
-                value={selectedCountry}
-                onChange={(e) => setSelectedCountry(e.target.value)}
-                className="bg-slate-900 border border-white/10 text-white text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-500 cursor-pointer"
-              >
-                <option value="All">All Destinations</option>
-                <option value="Germany">Germany</option>
-                <option value="United Kingdom">United Kingdom</option>
-                <option value="United States">United States</option>
-                <option value="Australia">Australia</option>
-                <option value="Japan">Japan</option>
-                <option value="Middle East">Middle East</option>
-              </select>
-
-            </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+            <Field
+              id="talent-search"
+              type="search"
+              label="Search"
+              placeholder="Specialization or code"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+            <SelectField
+              id="talent-role"
+              label="Role"
+              value={selectedRole}
+              onChange={(e) => setSelectedRole(e.target.value)}
+              options={ROLE_OPTIONS}
+            />
+            <SelectField
+              id="talent-country"
+              label="Destination"
+              value={selectedCountry}
+              onChange={(e) => setSelectedCountry(e.target.value)}
+              options={[{ value: 'All', label: 'All destinations' }, ...COUNTRY_OPTIONS]}
+            />
           </div>
 
-          {/* CANDIDATES GRID MATRIX */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {filteredCandidates.map((candidate) => (
-              <div
-                key={candidate.id}
-                className="p-6 rounded-2xl bg-slate-900/60 border border-white/10 hover:border-emerald-500/40 transition-all flex flex-col justify-between space-y-4 group"
-              >
-                <div className="space-y-3">
-                  <div className="flex justify-between items-start">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                      {candidate.status}
-                    </span>
-                    <span className="text-xs text-slate-400 font-semibold">{candidate.targetCountry}</span>
-                  </div>
-
-                  <div>
-                    <h3 className="font-bold text-base text-white group-hover:text-emerald-300 transition-colors">
-                      {candidate.codeName}
-                    </h3>
-                    <p className="text-xs text-slate-300 font-medium mt-1">{candidate.specialization}</p>
-                    <p className="text-xs text-slate-400 mt-0.5">{candidate.experienceYears} Years Practicing Experience</p>
-                  </div>
-
-                  <div className="p-2.5 rounded-xl bg-white/5 text-[11px] text-cyan-300 border border-white/5 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                    <span>{candidate.languageProficiency}</span>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setSelectedCandidate(candidate)}
-                  className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-emerald-600 hover:text-white text-xs font-semibold border border-white/10 transition-all flex items-center justify-center gap-2 cursor-pointer"
+          {filteredCandidates.length === 0 ? (
+            <EmptyState
+              icon={Search}
+              title="No candidates match"
+              body="Try another role, destination or search term."
+            />
+          ) : (
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredCandidates.map((candidate) => (
+                <li
+                  key={candidate.id}
+                  className="flex flex-col justify-between gap-4 rounded-card border border-line bg-surface p-5 sm:p-6"
                 >
-                  Inspect Dossier & Request Info <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* SECTION 2: PUBLISHED FACILITY VACANCIES (WITH DELETE FUNCTION) */}
-        <section className="space-y-4 pt-6 border-t border-white/10">
-          <div className="flex justify-between items-center">
-            <div>
-              <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                <Briefcase className="w-5 h-5 text-cyan-400" /> Active Published Facility Vacancies
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Job vacancies published by your facility that feed directly to the Landing Page.</p>
-            </div>
-            <button
-              onClick={() => setShowPostModal(true)}
-              className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Opening
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {myJobs.map((job) => (
-              <div key={job.id} className="p-5 rounded-2xl bg-slate-900/60 border border-white/10 space-y-2 relative group">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h3 className="font-bold text-sm text-white">{job.title}</h3>
-                    <p className="text-xs text-slate-400">{job.facility} • {job.country}</p>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <StatusPill tone="ok" label={candidate.status} />
+                      <span className="text-sm text-ink-muted">
+                        {candidate.targetCountry}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <h3 className="font-display text-title">{candidate.codeName}</h3>
+                      <p className="text-base">{candidate.specialization}</p>
+                      <p className="text-sm text-ink-muted">
+                        {candidate.experienceYears} years of experience
+                      </p>
+                    </div>
+                    <p className="flex items-center gap-2 rounded-control bg-neutral-soft px-3 py-2 text-sm">
+                      <ShieldCheck aria-hidden className="size-4 shrink-0 text-accent" />
+                      {candidate.languageProficiency}
+                    </p>
                   </div>
-                  
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20 font-bold">
-                      {job.salary}
-                    </span>
-                    
-                    {/* Delete Vacancy Button */}
-                    <button
-                      onClick={() => handleDeleteJob(job.id)}
-                      title="Delete Vacancy"
-                      className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 hover:text-rose-300 transition-all cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <p className="text-xs text-slate-300 line-clamp-2">{job.description}</p>
-                
-                <div className="pt-2 text-[10px] text-slate-500 flex justify-between items-center">
-                  <span>Posted: {job.postedDate}</span>
-                  <span className="text-cyan-400 font-semibold">Live on Landing Page</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-      </main>
-
-      {/* --- MODAL 1: JOB VACANCY PUBLISHER MODAL --- */}
-      {showPostJobModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-[#0b1329] border border-white/15 rounded-3xl p-6 w-full max-w-md space-y-4 relative text-left">
-            <button
-              onClick={() => setShowPostModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg bg-white/5 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="space-y-1">
-              <h3 className="text-lg font-bold text-white">Publish Facility Job Opening</h3>
-              <p className="text-xs text-slate-400">Post a new position. It will immediately show on the public landing page.</p>
-            </div>
-
-            <form onSubmit={handlePublishJob} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-slate-400 mb-1 font-medium">Job Title</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. ICU Senior Staff Nurse"
-                  value={jobTitle}
-                  onChange={(e) => setJobTitle(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-400 mb-1 font-medium">Facility / Hospital Name</label>
-                <input
-                  type="text"
-                  required
-                  value={facilityName}
-                  onChange={(e) => setFacilityName(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-400 mb-1 font-medium">Target Country</label>
-                  <select
-                    value={targetCountry}
-                    onChange={(e) => setTargetCountry(e.target.value)}
-                    className="w-full bg-[#0b1329] border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
+                  <Button
+                    variant="secondary"
+                    block
+                    onClick={() => setSelectedCandidate(candidate)}
                   >
-                    <option value="Germany">Germany</option>
-                    <option value="United Kingdom">United Kingdom</option>
-                    <option value="United States">United States</option>
-                    <option value="Australia">Australia</option>
-                    <option value="Japan">Japan</option>
-                    <option value="Middle East">Middle East</option>
-                  </select>
-                </div>
+                    View profile
+                    <ArrowRight aria-hidden className="size-4" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-                <div>
-                  <label className="block text-slate-400 mb-1 font-medium">Monthly Salary Range</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. €3,200 - €3,800 / mo"
-                    value={salary}
-                    onChange={(e) => setSalary(e.target.value)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
+        <section aria-labelledby="jobs-title" className="flex flex-col gap-4 border-t border-line pt-8">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <h2 id="jobs-title" className="flex items-center gap-2 font-display text-title">
+                <Briefcase aria-hidden className="size-5 text-accent" />
+                Your job posts
+              </h2>
+              <p className="text-sm text-ink-muted">
+                Shown on the public job board.
+              </p>
+            </div>
+            <Button variant="link" onClick={() => setShowPostModal(true)}>
+              <Plus aria-hidden className="size-4" /> Add a job
+            </Button>
+          </div>
+
+          {myJobs.length === 0 ? (
+            <EmptyState
+              icon={Briefcase}
+              title="No job posts yet"
+              body="Post a job to show it on the public job board."
+            />
+          ) : (
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {myJobs.map((job) => (
+                <li
+                  key={job.id}
+                  className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 sm:p-6"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-col gap-1">
+                      <h3 className="font-display text-title">{job.title}</h3>
+                      <p className="text-sm text-ink-muted">
+                        {job.facility} · {job.country}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      aria-label={`Delete ${job.title}`}
+                      onClick={() => handleDeleteJob(job.id)}
+                      className="shrink-0 text-bad"
+                    >
+                      <Trash2 aria-hidden className="size-4" />
+                    </Button>
+                  </div>
+                  <p className="text-base font-medium tabular-nums">{job.salary}</p>
+                  <p className="line-clamp-2 text-sm text-ink-muted">{job.description}</p>
+                  <p className="mt-auto text-sm text-ink-muted">
+                    Posted {job.postedDate}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {showPostJobModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="post-job-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+        >
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-card bg-surface p-6 text-ink motion-safe:animate-[pop_180ms_ease-out] sm:p-8">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <h2 id="post-job-title" className="font-display text-headline">
+                  Post a job
+                </h2>
+                <p className="text-sm text-ink-muted">
+                  It shows on the public job board right away.
+                </p>
               </div>
+              <Button
+                variant="ghost"
+                aria-label="Close"
+                onClick={() => setShowPostModal(false)}
+              >
+                <X aria-hidden className="size-4" />
+              </Button>
+            </div>
 
-              <div>
-                <label className="block text-slate-400 mb-1 font-medium">Role Description & Qualifications</label>
+            <form onSubmit={handlePublishJob} className="mt-6 flex flex-col gap-4">
+              <Field
+                id="job-title"
+                label="Job title"
+                required
+                placeholder="e.g. ICU staff nurse"
+                value={jobTitle}
+                onChange={(e) => setJobTitle(e.target.value)}
+              />
+              <Field
+                id="job-facility"
+                label="Facility or hospital"
+                required
+                value={facilityName}
+                onChange={(e) => setFacilityName(e.target.value)}
+              />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <SelectField
+                  id="job-country"
+                  label="Country"
+                  value={targetCountry}
+                  onChange={(e) => setTargetCountry(e.target.value)}
+                  options={COUNTRY_OPTIONS}
+                />
+                <Field
+                  id="job-salary"
+                  label="Monthly salary"
+                  required
+                  placeholder="e.g. €3,200–€3,800"
+                  value={salary}
+                  onChange={(e) => setSalary(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <label htmlFor="job-description" className="text-sm font-medium">
+                  Description and requirements
+                </label>
                 <textarea
+                  id="job-description"
                   rows={3}
-                  placeholder="Specify key requirements, language expectations, shift expectations..."
+                  placeholder="Language level, shifts, key requirements"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full rounded-control border border-line-strong bg-surface p-3 text-base text-ink focus-visible:outline-2 focus-visible:outline-accent"
                 />
               </div>
-
-              <div className="pt-2 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowPostModal(false)}
-                  className="w-1/2 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer"
-                >
+              <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+                <Button variant="secondary" onClick={() => setShowPostModal(false)}>
                   Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="w-1/2 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer transition-all"
-                >
-                  Publish Vacancy
-                </button>
+                </Button>
+                <Button type="submit">Publish job</Button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* --- MODAL 2: CANDIDATE DOSSIER (SAFE NULL-CHECK WRAPPER) --- */}
       {selectedCandidate && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-[#0b1329] border border-white/15 rounded-3xl p-6 w-full max-w-lg space-y-5 relative text-left">
-            <button
-              onClick={() => setSelectedCandidate(null)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg bg-white/5 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            {/* Candidate Header */}
-            <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                {selectedCandidate.status} Candidate Dossier
-              </span>
-              <h3 className="text-xl font-bold text-white pt-1">{selectedCandidate.codeName}</h3>
-              <p className="text-xs text-slate-400">{selectedCandidate.specialization} • Target: {selectedCandidate.targetCountry}</p>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="candidate-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+        >
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-card bg-surface p-6 text-ink motion-safe:animate-[pop_180ms_ease-out] sm:p-8">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col gap-2">
+                <StatusPill tone="ok" label={selectedCandidate.status} />
+                <h2 id="candidate-title" className="font-display text-headline">
+                  {selectedCandidate.codeName}
+                </h2>
+                <p className="text-sm text-ink-muted">
+                  {selectedCandidate.specialization} · {selectedCandidate.targetCountry}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                aria-label="Close"
+                onClick={() => setSelectedCandidate(null)}
+              >
+                <X aria-hidden className="size-4" />
+              </Button>
             </div>
 
-            {/* Verification Specs Box */}
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2 text-xs">
-              <p className="text-slate-200"><strong>Experience:</strong> {selectedCandidate.experienceYears} Years Active Clinical Practice</p>
-              <p className="text-slate-200"><strong>Language Qualification:</strong> {selectedCandidate.languageProficiency}</p>
-              <p className="text-slate-200"><strong>Baseline Compliance:</strong> Philippine GOV ID & Police/NBI Clearance Verified by CDCare Ops</p>
-            </div>
-
-            {/* STRICT INTERMEDIARY PRIVACY SAFEGUARD NOTICE */}
-            <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-[11px] space-y-1">
-              <p className="font-bold flex items-center gap-1">
-                <Lock className="w-3.5 h-3.5 text-rose-400 shrink-0" /> CDCare Intermediary Protection Active
-              </p>
-              <p className="text-slate-300 leading-relaxed">
-                Direct candidate messaging is restricted to protect privacy. All placement requests and interview scheduling are handled directly via CDCare Operations.
-              </p>
-            </div>
-
-            {/* Contact Ops Form */}
-            <form onSubmit={handleContactOps} className="space-y-3 text-xs">
+            <dl className="mt-6 grid grid-cols-1 gap-3 rounded-control bg-neutral-soft p-4 text-sm">
               <div>
-                <label className="block text-slate-400 mb-1 font-medium">Inquiry / Deployment Request Notes for CDCare Ops</label>
+                <dt className="text-ink-muted">Experience</dt>
+                <dd>{selectedCandidate.experienceYears} years</dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">Language</dt>
+                <dd>{selectedCandidate.languageProficiency}</dd>
+              </div>
+            </dl>
+
+            <p className="mt-4 flex gap-2 text-sm text-ink-muted">
+              <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+              You can&apos;t message candidates directly. CD Care Ops
+              handles introductions and interviews to protect their privacy.
+            </p>
+
+            <form onSubmit={handleContactOps} className="mt-6 flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <label htmlFor="inquiry-notes" className="text-sm font-medium">
+                  Message to CD Care Ops
+                  <span className="text-ink-muted"> (required)</span>
+                </label>
                 <textarea
-                  rows={2}
+                  id="inquiry-notes"
+                  rows={3}
                   required
-                  placeholder="e.g. We are interested in reviewing this candidate for our Q3 ICU nursing cohort in Berlin..."
+                  placeholder="e.g. Interested for our Q3 ICU intake in Berlin."
                   value={inquiryNotes}
                   onChange={(e) => setInquiryNotes(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full rounded-control border border-line-strong bg-surface p-3 text-base text-ink focus-visible:outline-2 focus-visible:outline-accent"
                 />
               </div>
-
-              <button
-                type="submit"
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs uppercase tracking-wider cursor-pointer transition-all shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2"
-              >
-                <Send className="w-3.5 h-3.5" /> Request Candidate Introduction via Ops
-              </button>
+              <Button type="submit" block>
+                <Send aria-hidden className="size-4" />
+                Ask Ops for an introduction
+              </Button>
             </form>
           </div>
         </div>
       )}
-
     </div>
   );
 }
