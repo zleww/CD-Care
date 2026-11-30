@@ -202,3 +202,15 @@ describe('review errors', () => {
     expect(v.details).toEqual({ reason: 'issue_date_required' });
   });
 });
+
+describe('ops console', () => {
+  it('only ops admins list reviewers', () => {
+    expect(authorize(actors.admin, 'staff.list'))
+      .toEqual({ allowed: true });
+    for (const a of [actors.reviewerAssigned, actors.workerA,
+      actors.employer]) {
+      expect(authorize(a, 'staff.list'))
+        .toMatchObject({ allowed: false, status: 403 });
+    }
+  });
+});

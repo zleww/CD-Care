@@ -606,3 +606,40 @@ describe('http: escalation, rejection and reconsideration routes', () => {
       .status).toBe(400);
   });
 });
+
+describe('http: ops console routes', () => {
+  it('ops/me reports roles from the server, never to others', async () => {
+    expect((await get('/api/ops/me')).status).toBe(401);
+    const w = await signIn(EMAILS.workerA, 'worker');
+    expect((await get('/api/ops/me', w.jar)).status).toBe(403);
+
+    const r = await signIn(EMAILS.reviewerAssigned, 'ops');
+    const rev = await (await get('/api/ops/me', r.jar)).json();
+    expect(rev).toMatchObject({
+      displayName: 'Reviewer One', isAdmin: false, isReviewer: true,
+      canRequestFileAccess: false,
+    });
+    const a = await signIn(EMAILS.admin, 'ops');
+    expect(await (await get('/api/ops/me', a.jar)).json())
+      .toMatchObject({ isAdmin: true, canRequestFileAccess: true });
+  });
+
+  it('reviewer list is for ops admins and holds reviewers only',
+    async () => {
+      const r = await signIn(EMAILS.reviewerAssigned, 'ops');
+      expect((await get('/api/ops/reviewers', r.jar)).status).toBe(403);
+      const w = await signIn(EMAILS.workerA, 'worker');
+      expect((await get('/api/ops/reviewers', w.jar)).status).toBe(403);
+
+      const a = await signIn(EMAILS.admin, 'ops');
+      const res = await get('/api/ops/reviewers', a.jar);
+      expect(res.status).toBe(200);
+      const list = await res.json() as {
+        userId: string; displayName: string;
+      }[];
+      expect(list.map((x) => x.displayName))
+        .toEqual(['Reviewer One', 'Reviewer Two']);
+      expect(Object.keys(list[0]).sort())
+        .toEqual(['displayName', 'userId']);
+    });
+});
