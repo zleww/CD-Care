@@ -40,7 +40,7 @@ export default function HealthcareLoginPage() {
         <div className="flex flex-col gap-3">
           <p className="text-eyebrow uppercase opacity-80">What you get</p>
           <ul className="flex flex-col gap-2 text-sm">
-            <li>Candidates whose licence and documents we have checked.</li>
+            <li>Browse candidate profiles (sample data during the pilot).</li>
             <li>One place to post openings and follow applications.</li>
           </ul>
         </div>

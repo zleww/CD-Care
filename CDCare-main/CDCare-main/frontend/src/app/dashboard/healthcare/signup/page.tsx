@@ -32,9 +32,9 @@ export default function HealthcareSignupPage() {
         <div className="flex flex-col gap-3">
           <p className="text-eyebrow uppercase opacity-80">After you register</p>
           <ol className="flex flex-col gap-2 text-sm">
-            <li>1. We confirm your facility details.</li>
-            <li>2. You post your first opening.</li>
-            <li>3. Verified candidates can apply.</li>
+            <li>1. You post your first opening.</li>
+            <li>2. Candidates see it on the public job board.</li>
+            <li>3. CD Care Ops arranges introductions.</li>
           </ol>
         </div>
       }

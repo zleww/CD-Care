@@ -38,7 +38,7 @@ export default function OpsLoginPage() {
         <div className="flex flex-col gap-3">
           <p className="text-eyebrow uppercase opacity-80">Before you start</p>
           <p className="text-sm">
-            Accounts are created by an admin. Sign-in attempts are logged.
+            Accounts are created by an admin.
           </p>
           <p className="text-sm opacity-80">
             Lost access? Ask your admin to check your role.
