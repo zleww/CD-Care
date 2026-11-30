@@ -63,7 +63,7 @@ Legend: **Y** allowed, **-** denied (404 when it would reveal existence),
 | Read checklist + item statuses | own | - | - | Y | - | Y |
 | Initiate / complete upload | own, S: item open* | - | - | - | - | - |
 | Read own file (signed URL) | own | - | - | - | - | - |
-| Read applicant file (signed URL) | - | - | - | Y, scan clean | - | file permission + scan clean |
+| Read applicant file (signed URL) | - | - | - | Y, scan clean | - | file permission + live case grant with reason (D-09) + scan clean |
 | Read file metadata | own | - | - | Y | - | Y |
 | Submit credentials | own, S: draft, action_required | - | - | - | - | - |
 | Verify / reject / request resubmission | - | - | - | Y, S: in_review | - | Y, S: in_review |

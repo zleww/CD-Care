@@ -18,6 +18,11 @@ It also closes OD-26: workers can no longer finish an upload through
 the database directly, so the stored hash and file type are always the
 server's own.
 
+Owner decisions of 2026-11-30 are built in: ops admins open files only
+through a time-limited, case-scoped grant with a recorded reason
+(D-09), and an ops admin may reject a whole application for a
+documented reason, with a reconsideration route for the worker (D-06).
+
 No screens changed. The routes below are the contracts the ops
 applicant screens will be wired to.
 
@@ -61,11 +66,15 @@ files stay `pending` and nobody but the owner can open them.
 | Action | Assigned reviewer | Unassigned reviewer | Ops admin | Worker |
 |---|---|---|---|---|
 | Credentials queue | assigned cases | none | all | 403 |
-| Assign | 403 | 404 | yes | 403 |
+| Assign (assignee must hold `ops_reviewer`) | 403 | 404 | yes | 403 |
 | Start review (submitted) | yes | 404 | yes | 403 |
 | Case view (with internal notes) | yes | 404 | yes | 403 |
-| Open a file (signed URL) | clean scan | 404 | file permission + clean scan | own files |
+| Open a file (signed URL) | clean scan | 404 | file permission + live case grant + clean scan | own files |
+| Ask for a case grant | 403 | 404 | file permission | 403 |
 | Decide an item (in_review) | yes | 404 | yes | 403 |
+| Reject the whole application | 403 | 404 | yes | 403 |
+| Ask for reconsideration (rejected) | - | - | - | own |
+| Decide reconsideration | 404 | 404 | yes | 404 |
 
 The database functions repeat every check, so a direct RPC call gets
 the same answer.
@@ -96,6 +105,34 @@ When no item is pending:
 
 The worker then replaces only the items sent back (session 5 rules),
 resubmits, and the same case reopens.
+
+## Escalation file access (D-09)
+
+There is no global admin file access. An ops admin with the
+`can_access_applicant_files` permission (off by default; on for the
+synthetic seed admin) asks for access to one application's live case
+with a reason (10 to 500 characters). The grant lasts 60 minutes
+(OD-33) and ends early when the case closes. `file_access_grants` is
+the access record; every file opened with a grant has a
+`file.staff_access` audit event naming the grant. Only staff holding
+`ops_reviewer` can be assigned to a case, and file access through an
+assignment also needs that role.
+
+## Whole-application rejection and reconsideration (D-06)
+
+Reviewers decide documents. An ops admin may reject the whole
+credentials application (status `submitted`, `in_review` or
+`action_required`) with a reason code (`forgery_confirmed`,
+`eligibility_not_met`), a worker-facing reason and an optional internal
+note. The decision row (`reject_application`, no credential), the
+status change to `rejected`, the closed case, the audit event and the
+worker's notification commit together.
+
+The worker sees the reason code and reason (never the note) and may ask
+once for reconsideration within 30 days (OD-34). An ops admin upholds
+the rejection or reopens the review with a worker-facing answer.
+Reopening puts the application back to `in_review` (items still
+pending) or `action_required`, with a new credentials case to assign.
 
 ## Verification expiry
 
@@ -196,12 +233,57 @@ Header `Idempotency-Key`.
 (+ `reviewOutcome`), `document_expired`, `invalid_state`,
 `no_open_case`, `idempotency_key_reused`.
 
+### `POST /api/applications/:id/file-access` (ops admin with the permission)
+
+`{ "reason": "Escalation: issuer could not confirm the licence." }`
+-> 201 `{ "grantId", "caseId", "expiresAt", "replayed" }`. A live grant
+is returned again (`replayed: true`). 403 `ops_admin_only`,
+`file_permission_required`; 409 `no_open_case`.
+
+### `POST /api/applications/:id/credentials/reject` (ops admin)
+
+Header `Idempotency-Key`.
+
+```json
+{ "expectedVersion": 7, "reasonCode": "forgery_confirmed",
+  "workerReason": "The issuer could not confirm your licence.",
+  "internalNote": "Issuer reply ref 123." }
+```
+
+200 `{ "decisionId", "version", "replayed" }`. 403 `ops_admin_only`,
+409 `invalid_state`, `version_mismatch`, `no_open_case`.
+
+### `GET /api/applications/:id/reconsideration` (owner, ops admin)
+
+```json
+{ "application": { "id": "…", "status": "rejected", "version": 8 },
+  "rejection": { "decisionId": "…", "reasonCode": "forgery_confirmed",
+    "workerReason": "…", "decidedAt": "…", "requestBy": "…" },
+  "request": null, "canRequest": true }
+```
+
+### `POST /api/applications/:id/reconsideration` (owner, rejected)
+
+Header `Idempotency-Key`. `{ "message": "…" }` (10 to 2000
+characters) -> 201 `{ "requestId", "version", "replayed" }`. 409
+`reconsideration_closed`, `reconsideration_exists`, `invalid_state`.
+
+### `POST /api/reconsiderations/:requestId/decision` (ops admin)
+
+Header `Idempotency-Key`.
+`{ "expectedVersion": 1, "outcome": "reopened", "reason": "…" }` ->
+200 `{ "requestId", "status", "applicationStatus", "version",
+"replayed" }`. 404 for anyone but ops admins. 409 `version_mismatch`,
+`reconsideration_resolved`.
+
 ### `POST /api/files/:fileId/signed-url`
 
 Now also for staff: 200 `{ "url", "expiresInSeconds": 60 }`. 409
-`scan_not_clean`, 403 for an ops admin without the file permission,
-404 for anyone else. Each issue writes `file.staff_access` (or
-`file.signed_url_issued` for the owner).
+`scan_not_clean`; 403 `file_permission_required` or
+`escalation_required` for an ops admin without the permission or a live
+grant; 404 for anyone else. 403 answers carry their reason code. Each
+issue writes `file.staff_access` (with the grant id for an admin) or
+`file.signed_url_issued` for the owner.
 
 ## Tests
 
@@ -210,28 +292,32 @@ Now also for staff: 200 `{ "url", "expiresInSeconds": 60 }`. 409
 | `npm test` | `tests/unit/review.test.ts`: start/decide/file permissions, decision contract, expiry rule incl. Manila day and month-end clamping, error mapping |
 | `npm run test:integration` | `review.test.ts`: OD-26 direct complete refused and server hash stored, scan hash mismatch, queue follows assignment, case view staff-only, staff links (clean only, 404 unassigned, no direct storage read, audited), two reviewers one winner, replay, worker never sees internal notes, replace only the item sent back, verified with level 2 and expiry, replay after close, expiry job. `http.test.ts`: route-level 401 / 403 / 404 / 400 / 409 |
 | pgTAP `04_credential_review.test.sql` | privileges, expiry rule values, staff file access, decision refusals, finalize, audit and outbox rows, scanner input, expiry job |
+| pgTAP `05_escalation_rejection.test.sql` | RLS and column grants on the new tables, admin needs a grant, grant reason and time limit, grant ends with the case, reviewer-only assignment, admin-only rejection, reason codes, reconsideration once, admin-only decide, reopen |
 
 ## Security and privacy review (DRAFT)
 
 Both reviews ran on this slice (`/security-review` and the
 security-legal-backend checklist, RA 10173). No high or medium
-finding. Notes and follow-ups:
+finding, also on the follow-up for D-06 and D-09. One low note was
+fixed: file access through an assignment now also needs the reviewer
+role, so an assignment left after the role was revoked opens nothing.
+Notes and follow-ups:
 
 - Every staff file access is audited before the link is signed; links
   last 60 seconds and download as attachments. Staff have no storage
   policy, so they cannot list or read objects directly.
 - Internal notes are free text about a worker and count as personal
-  data. They are kept out of audit rows and all worker responses, but a
-  worker's access request under RA 10173 may cover them (OD-31).
-- Ops admins with the file permission can open any applicant's clean
-  files. That is the matrix rule; keep the permission rare and audited
-  (OD-32).
+  data. They are kept out of audit rows, all worker responses and any
+  export; an access request goes through the DPO review in D-08.
+- Admin file access is case-scoped and time-limited with a reason
+  (D-09). Grant reasons and reconsideration messages are personal data
+  too and follow the retention decision (OD-06).
 - Consent before collection (OD-22, OD-28), retention (OD-06, OD-27)
   and the scanner (OD-08) are still open. No real applicant data until
   the launch checklist passes.
 
 ## Not in this slice
 
-Case-level rejection of a whole application (OD-29), scheduling the
-expiry job and the scanner, a notification sender (OD-25), wiring the
-ops screens (needs the owner's go-ahead before any frontend work).
+Revoking a grant early, scheduling the expiry job and the scanner, a
+notification sender (OD-25), wiring the ops screens (needs the owner's
+go-ahead before any frontend work).
