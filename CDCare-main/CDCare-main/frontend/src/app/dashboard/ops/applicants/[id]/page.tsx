@@ -389,6 +389,9 @@ export default function CandidateProfilePage(
                 value={accessReason}
                 onChange={(e) => setAccessReason(e.target.value)}
                 placeholder="e.g. Escalation: issuer could not confirm the licence." />
+              <p className="text-sm text-ink-muted">
+                Other admins can read this reason. Leave out personal details.
+              </p>
               <button type="button" className={`${btnPlain} w-full`}
                 disabled={busy || accessReason.trim().length < 10}
                 onClick={async () => {

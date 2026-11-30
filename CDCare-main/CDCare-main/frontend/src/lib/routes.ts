@@ -64,8 +64,10 @@ export function safeNextPath(
   next: string | null | undefined,
   fallback: string,
 ): string {
+  // Control characters are refused too: browsers drop tabs and
+  // newlines, so "/<tab>/evil.example" would become "//evil.example".
   if (!next || !next.startsWith('/') || next.startsWith('//')
-    || next.includes('\\')) {
+    || next.includes('\\') || /[\u0000-\u001f\u007f]/.test(next)) {
     return fallback;
   }
   return next;

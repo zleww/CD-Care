@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { portalForPath } from '@/lib/routes';
+import { portalForPath, safeNextPath } from '@/lib/routes';
 import type { Actor } from '@/server/identity/actor';
 import {
   grantState,
@@ -77,5 +77,16 @@ describe('file access grants', () => {
       revoked_at: null }, now)).toBe('expired');
     expect(grantState({ expires_at: '2026-12-01T01:30:00Z',
       revoked_at: '2026-12-01T00:45:00Z' }, now)).toBe('revoked');
+  });
+});
+
+describe('sign-in redirect target', () => {
+  it('refuses paths a browser could turn into another site', () => {
+    for (const bad of ['//evil.example', '/\t/evil.example',
+      '/\n/evil.example', '/\\evil.example', 'https://evil.example']) {
+      expect(safeNextPath(bad, '/x')).toBe('/x');
+    }
+    expect(safeNextPath('/dashboard/admin/staff', '/x'))
+      .toBe('/dashboard/admin/staff');
   });
 });
