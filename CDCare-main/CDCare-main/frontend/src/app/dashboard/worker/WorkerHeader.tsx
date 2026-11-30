@@ -17,8 +17,7 @@ export function WorkerHeader({ actions }: { actions?: ReactNode }) {
             src="/logo.png"
             alt=""
             width={22}
-            height={22}
-            className="object-contain"
+            height={21}
             priority
           />
         </span>
