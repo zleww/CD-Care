@@ -20,6 +20,7 @@ import {
   type Tone,
 } from '@/components/ui';
 import { WorkerFlowLayout } from '../WorkerFlowLayout';
+import { PhoneStepNav, usePhoneSteps } from '../PhoneSteps';
 
 type TargetCountry = 'germany' | 'uk' | 'usa' | 'australia' | 'japan' | 'middle_east';
 
@@ -424,9 +425,14 @@ export default function UploadCredentialsPage() {
     );
   };
 
-  const section = (title: string, intro: string, docs: DocRequirement[]) =>
+  const section = (
+    title: string,
+    intro: string,
+    docs: DocRequirement[],
+    part: number,
+  ) =>
     docs.length > 0 && (
-      <section className="flex flex-col gap-4">
+      <section {...steps.partProps(part, 'flex flex-col gap-4')}>
         <div>
           <h2 className="font-display text-title">{title}</h2>
           <p className="text-sm text-ink-muted">{intro}</p>
@@ -438,6 +444,22 @@ export default function UploadCredentialsPage() {
     );
 
   const targets = countryNames(selectedCountries);
+
+  // Phone-only parts: destination, then one part per document group.
+  // The last part also holds the confirmation and Submit.
+  const groups = [
+    { title: 'Philippine documents', show: phBaselineDocs.length > 0 },
+    { title: `For ${targets}`, show: countrySpecificDocs.length > 0 },
+    { title: 'Optional documents', show: optionalBoosterDocs.length > 0 },
+  ];
+  const partTitles = ['Where you want to work'];
+  const partOf: number[] = [];
+  for (const g of groups) {
+    partOf.push(g.show ? partTitles.length : -1);
+    if (g.show) partTitles.push(g.title);
+  }
+  const lastPart = partTitles.length - 1;
+  const steps = usePhoneSteps(partTitles);
 
   return (
     <WorkerFlowLayout
@@ -464,7 +486,8 @@ export default function UploadCredentialsPage() {
       }
     >
       <div className="flex flex-col gap-10">
-        <fieldset>
+        {steps.header}
+        <fieldset {...steps.partProps(0)}>
           <legend className="mb-3 text-sm font-medium">
             Where do you want to work?
           </legend>
@@ -497,19 +520,27 @@ export default function UploadCredentialsPage() {
           'Philippine documents',
           'Required for every destination.',
           phBaselineDocs,
+          partOf[0],
         )}
         {section(
           `For ${targets}`,
           'Asked for by the countries you picked.',
           countrySpecificDocs,
+          partOf[1],
         )}
         {section(
           'Optional',
           'These can make your profile stronger.',
           optionalBoosterDocs,
+          partOf[2],
         )}
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-4">
+        <label
+          {...steps.partProps(
+            lastPart,
+            'flex cursor-pointer items-start gap-3 rounded-control border border-line p-4',
+          )}
+        >
           <input
             type="checkbox"
             checked={agreed}
@@ -521,7 +552,20 @@ export default function UploadCredentialsPage() {
           </span>
         </label>
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+        <PhoneStepNav
+          steps={steps}
+          onFirstBack={navigateToStepTwo}
+          finish={
+            <Button
+              block
+              disabled={!agreed}
+              onClick={() => setShowSuccessModal(true)}
+            >
+              Submit for review
+            </Button>
+          }
+        />
+        <div className="hidden gap-2 sm:flex sm:justify-between">
           <Button block variant="secondary" onClick={navigateToStepTwo}>
             Back
           </Button>

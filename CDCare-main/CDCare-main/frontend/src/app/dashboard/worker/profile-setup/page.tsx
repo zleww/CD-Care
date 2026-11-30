@@ -13,6 +13,7 @@ import {
   todayIso,
 } from '@/components/ui';
 import { WorkerFlowLayout } from '../WorkerFlowLayout';
+import { PhoneStepNav, usePhoneSteps } from '../PhoneSteps';
 
 const GENDERS = [
   { value: 'female', label: 'Female' },
@@ -40,6 +41,7 @@ type EnglishProficiency = 'A1-A2' | 'B1-B2' | 'C1-C2' | 'Native';
 
 export default function ProfileSetupPage() {
   const router = useRouter();
+  const steps = usePhoneSteps(['Personal details', 'Work experience']);
 
   // Client-side tracking state variables matching the required form controls
   const [firstName, setFirstName] = useState<string>('');
@@ -95,7 +97,8 @@ export default function ProfileSetupPage() {
       }
     >
       <form onSubmit={handleSubmitProfile} className="flex flex-col gap-10">
-        <section className="flex flex-col gap-5">
+        {steps.header}
+        <section {...steps.partProps(0, 'flex flex-col gap-5')}>
           <SectionTitle>Personal details</SectionTitle>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
             <Field
@@ -169,7 +172,7 @@ export default function ProfileSetupPage() {
           </div>
         </section>
 
-        <section className="flex flex-col gap-5">
+        <section {...steps.partProps(1, 'flex flex-col gap-5')}>
           <SectionTitle>Work experience</SectionTitle>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <SelectField
@@ -249,7 +252,12 @@ export default function ProfileSetupPage() {
           </fieldset>
         </section>
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+        <PhoneStepNav
+          steps={steps}
+          onFirstBack={navigateToStepOne}
+          finish={<Button block type="submit">Save and continue</Button>}
+        />
+        <div className="hidden gap-2 sm:flex sm:justify-between">
           <Button block variant="secondary" onClick={navigateToStepOne}>
             Back
           </Button>
