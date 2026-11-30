@@ -156,8 +156,8 @@ Every version of one item, newest first, metadata only
 ### `POST /api/files/:fileId/signed-url` (owner)
 
 200 `{ "url": "…", "expiresInSeconds": 60 }`. 409
-`file_not_uploaded`, `file_quarantined`. Staff get 403 `owner_only`
-until the review slice adds audited staff access.
+`file_not_uploaded`, `file_quarantined`. Staff access (session 6) is
+described in `09-credential-review.md`.
 
 ### `POST /api/applications/:id/credentials/submit` (owner)
 
@@ -181,10 +181,9 @@ writing the decision rows with the service role.
 
 Both reviews ran on this slice. Findings and follow-ups:
 
-- A worker can call `vault_complete_upload` directly and skip the
-  server's byte check and hash for their own file. The file still waits
-  in scan `pending`, hidden from reviewers. Must be closed before staff
-  can open files (OD-26).
+- A worker could call `vault_complete_upload` directly and skip the
+  server's byte check and hash for their own file (OD-26). Closed in
+  session 6: complete is service role only (`09-credential-review.md`).
 - Failed upload bytes and old versions stay in the bucket (OD-27).
 - Consent before uploading government IDs is not enforced yet (OD-28,
   OD-22). No real applicant data until the launch checklist passes.

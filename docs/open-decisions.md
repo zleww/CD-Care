@@ -4,7 +4,7 @@ Product and policy questions that must not be hard-coded as assumptions.
 Each needs an owner decision (and an adviser where noted). Record the
 answer, date and who decided, then update the affected docs.
 
-Status of this file: DRAFT, 2026-11-28.
+Status of this file: DRAFT, updated 2026-11-30.
 
 ## Decided
 
@@ -14,6 +14,7 @@ Status of this file: DRAFT, 2026-11-28.
 | D-02 | Pilot professions: nurse, caregiver, student. Allied is future | 2026-11-28 | Owner |
 | D-03 | Pilot destinations: Germany, UK, USA, Australia, Japan, Middle East (18 requirement sets) | 2026-11-28 | Owner |
 | D-04 | Upgrade Next.js 16.2.9 to 16.4.6 (and `eslint-config-next`) to clear the critical `npm audit` finding (was OD-17) | 2026-11-28 | Owner |
+| D-05 | Upload complete runs with the service role only; the scanner re-checks the hash (was OD-26). Done in session 6 | 2026-11-30 | Built from the OD-26 proposed default after the owner said go on session 6; confirm |
 
 ## Open
 
@@ -43,6 +44,9 @@ Status of this file: DRAFT, 2026-11-28.
 | OD-23 | Can a worker change name or date of birth after submitting intake? | Ops compares them with the ID document | Allowed for now (no lock). Proposed: lock after submit, changes through an Ops request. |
 | OD-24 | Is the ID document the only required intake item, and which IDs are accepted? | Submit is blocked until every required intake item has a file | Seed: `ph_gov_id` required at intake for nurse sets. Owner to confirm per pathway (OD-10). |
 | OD-25 | Who sends notifications, through which channel, and with what wording? | Workers need to know about decisions | Rows are queued `in_app` with a template code; no sender yet. |
-| OD-26 | Who computes the trusted file hash and type check? | The app server checks the leading bytes and hashes each upload, but a worker calling `vault_complete_upload` directly can send their own values for their own file | Files stay `pending` and hidden from reviewers until a scanner exists (OD-08). Before staff can open files (session 6): run complete with the service role only, or have the scanner re-hash and re-check the bytes. |
 | OD-27 | Clean-up of failed, expired and superseded file versions | Bytes from failed uploads stay in the bucket; old versions are kept for decision history. RA 10173 proportionality and retention (OD-06) | Keep everything for now. Add a service-role job that expires stale uploads (`private.vault_expire_stale()`), removes objects of failed or expired rows, and purges old versions per OD-06. |
 | OD-28 | Must consent be recorded before a worker uploads an ID or licence? | Government IDs are sensitive personal information under RA 10173 | Not enforced (consent text is DRAFT, OD-14, OD-22). Proposed: block upload initiate until `worker_profiles.consented_at` is set, once the text is approved. |
+| OD-29 | Can Ops reject a whole credentials application (for example a forged document), not only single items? | The state machine has `in_review -> rejected`, but decisions are per item today | Not built. Items can be rejected; the worker may upload again. Proposed: an ops-admin-only case rejection with reason, audited. |
+| OD-30 | How long may a verification last when a document has no printed expiry or validity rule? And which items have validity rules (police clearance, medical, language)? | Sets `expires_at` and the badge expiry shown to employers | Cap of 24 months from the verification day (`private.review_limits()`). No `validity_months` seeded; owner to set them per item (with OD-10). |
+| OD-31 | Do internal review notes fall under a worker's RA 10173 access request? | Notes are personal data about the worker | Notes are never shown in the app. Handle access requests manually with the adviser; tell reviewers to write notes as if the worker could read them. |
+| OD-32 | Should applicant-file access for ops admins be global, and should an ops admin without the permission be assignable as a reviewer? | Admin with the permission can open every applicant's clean files; an assigned admin without it cannot open files of their own case | Matrix rule kept as is. Proposed: grant the permission to few people, review grants monthly, and assign only `ops_reviewer` staff to cases. |
