@@ -150,9 +150,17 @@
   }
 }
 
-/* The example progress bar on the landing hero fills once. */
-@keyframes fill {
-  from {
-    transform: scaleX(0);
+/* A status pill settles in with a small bounce. motion-safe: only. */
+@keyframes settle {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
   }
 }

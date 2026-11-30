@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
   Building2,
   Eye,
-  FileCheck2,
   Globe2,
   ShieldCheck,
   Users,
@@ -19,9 +18,10 @@ import {
   OPS_LOGIN,
   WORKER_REGISTRATION,
 } from '@/lib/routes';
-import { StatusPill, cn, type Tone } from '@/components/ui';
+import { cn } from '@/components/ui';
 import { JobFeed } from '@/components/landing/JobFeed';
 import { LandingMotion } from '@/components/landing/LandingMotion';
+import { VaultDemo } from '@/components/landing/VaultDemo';
 import { linkButton } from '@/components/landing/styles';
 
 export const metadata: Metadata = {
@@ -46,14 +46,6 @@ const DESTINATIONS = [
   'Australia',
   'Japan',
   'Middle East',
-];
-
-// Example only: what a worker's vault looks like part way through.
-const EXAMPLE_VAULT: { name: string; tone: Tone; label: string }[] = [
-  { name: 'Passport', tone: 'ok', label: 'Checked' },
-  { name: 'PRC nursing licence', tone: 'ok', label: 'Checked' },
-  { name: 'Language certificate', tone: 'info', label: 'In review' },
-  { name: 'Police clearance', tone: 'neutral', label: 'Not added' },
 ];
 
 const STEPS = [
@@ -311,67 +303,7 @@ export default function LandingPage() {
               data-drift
               className={cn('lg:col-span-5', RISE, DELAYS[2])}
             >
-              <figure
-                className={cn(
-                  'flex flex-col gap-5 rounded-card border border-line',
-                  'bg-surface p-5 shadow-[0_24px_60px_-30px_rgb(0_0_0/0.25)]',
-                  'sm:p-6',
-                )}
-              >
-                <figcaption className="flex items-center justify-between gap-3">
-                  <span className="flex flex-col">
-                    <span className="text-eyebrow uppercase text-ink-muted">
-                      Example vault
-                    </span>
-                    <span className="font-display text-title">
-                      Nurse · Germany
-                    </span>
-                  </span>
-                  <span
-                    className={cn(
-                      'font-display text-stat tabular-nums text-accent',
-                    )}
-                  >
-                    2/4
-                  </span>
-                </figcaption>
-                <div
-                  aria-hidden
-                  className="h-2 overflow-hidden rounded-full bg-neutral-soft"
-                >
-                  <div
-                    className={cn(
-                      'h-full w-1/2 origin-left rounded-full bg-accent',
-                      'motion-safe:animate-[fill_1s_0.5s_cubic-bezier(0.16,1,0.3,1)_both]',
-                    )}
-                  />
-                </div>
-                <ul className="flex flex-col divide-y divide-line">
-                  {EXAMPLE_VAULT.map((item, i) => (
-                    <li
-                      key={item.name}
-                      className={cn(
-                        'flex items-center justify-between gap-3 py-3',
-                        // Show less on phones.
-                        i > 2 && 'max-sm:hidden',
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'flex items-center gap-2.5 text-sm font-medium',
-                        )}
-                      >
-                        <FileCheck2
-                          aria-hidden
-                          className="size-4 text-ink-muted"
-                        />
-                        {item.name}
-                      </span>
-                      <StatusPill tone={item.tone} label={item.label} />
-                    </li>
-                  ))}
-                </ul>
-              </figure>
+              <VaultDemo />
             </div>
           </section>
 
