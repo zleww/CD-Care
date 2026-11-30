@@ -1,9 +1,13 @@
 export { Button } from './Button';
-export { Card } from './Card';
+export { BentoGrid, BentoTile } from './Bento';
+export { Card, CardHeader } from './Card';
+export { DateField, todayIso } from './DateField';
 export { DataTable, type Column } from './DataTable';
 export { EmptyState } from './EmptyState';
 export { Field } from './Field';
+export { Progress } from './Progress';
 export { Skeleton } from './Skeleton';
+export { Stat } from './Stat';
 export { StatusPill } from './StatusPill';
 export { itemStatusTone, type Tone } from './tone';
 export { cn } from './cn';

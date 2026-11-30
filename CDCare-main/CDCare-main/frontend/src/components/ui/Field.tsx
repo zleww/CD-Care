@@ -25,7 +25,10 @@ export function Field({
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      <label htmlFor={id} className="font-ui text-sm font-medium text-ink">
+      <label
+        htmlFor={id}
+        className="font-ui text-sm font-medium text-ink"
+      >
         {label}
         {required && <span className="text-ink-muted"> (required)</span>}
       </label>
@@ -35,7 +38,7 @@ export function Field({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         className={cn(
-          'min-h-12 rounded-control border bg-surface px-4',
+          'min-h-12 w-full rounded-control border bg-surface px-4',
           'font-ui text-base text-ink placeholder:text-ink-muted',
           'focus-visible:outline-2 focus-visible:outline-offset-1',
           'focus-visible:outline-accent',

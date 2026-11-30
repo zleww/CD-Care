@@ -3,7 +3,7 @@ import {
   Geist,
   Geist_Mono,
   Inter,
-  Source_Serif_4,
+  Plus_Jakarta_Sans,
 } from "next/font/google";
 import "./globals.css";
 
@@ -25,8 +25,8 @@ const inter = Inter({
   preload: false,
 });
 
-const sourceSerif = Source_Serif_4({
-  variable: "--font-source-serif",
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
   subsets: ["latin"],
   preload: false,
 });
@@ -48,7 +48,7 @@ export default function RootLayout({
         geistSans.variable,
         geistMono.variable,
         inter.variable,
-        sourceSerif.variable,
+        jakarta.variable,
         "h-full antialiased",
       ].join(" ")}
     >

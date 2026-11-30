@@ -67,18 +67,21 @@ export function DataTable<Row>({
 
   return (
     <>
-      <ul aria-label={caption} className="flex flex-col gap-3 sm:hidden">
+      <ul
+        aria-label={caption}
+        className="flex flex-col divide-y divide-line sm:hidden"
+      >
         {rows.map((row) => (
-          <li
-            key={rowKey(row)}
-            className="rounded-card border border-line bg-surface p-4"
-          >
+          <li key={rowKey(row)} className="py-4 first:pt-0 last:pb-0">
             <div className="font-ui text-base font-semibold text-ink">
               {primary.cell(row)}
             </div>
-            <dl className="mt-3 flex flex-col gap-2">
+            <dl className="mt-2 flex flex-col gap-1.5">
               {rest.map((c) => (
-                <div key={c.key} className="flex justify-between gap-4">
+                <div
+                  key={c.key}
+                  className="flex items-center justify-between gap-4"
+                >
                   <dt className="font-ui text-sm text-ink-muted">
                     {c.header}
                   </dt>

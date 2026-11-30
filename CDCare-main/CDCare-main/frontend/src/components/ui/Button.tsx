@@ -2,7 +2,15 @@ import type { ButtonHTMLAttributes } from 'react';
 import { Loader2 } from 'lucide-react';
 import { cn } from './cn';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type Variant =
+  | 'primary'
+  | 'secondary'
+  | 'ghost'
+  | 'danger'
+  // For use on an accent-coloured tile.
+  | 'inverse'
+  // Text-only action that lines up with the text around it.
+  | 'link';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
@@ -17,6 +25,8 @@ const VARIANTS: Record<Variant, string> = {
     'border border-line-strong bg-surface text-ink hover:bg-neutral-soft',
   ghost: 'text-accent hover:bg-info-soft',
   danger: 'bg-bad text-on-accent hover:opacity-90',
+  inverse: 'bg-surface text-accent hover:bg-info-soft',
+  link: 'text-accent underline-offset-4 hover:underline',
 };
 
 export function Button({
@@ -36,8 +46,10 @@ export function Button({
       aria-busy={loading || undefined}
       className={cn(
         // 48px tall: thumb-sized on phones.
-        'inline-flex min-h-12 items-center justify-center gap-2',
-        'rounded-control px-5 font-ui text-base font-medium',
+        'inline-flex items-center justify-center gap-2',
+        'rounded-control font-ui text-base font-medium',
+        // Link actions still get a 44px tap area, without side padding.
+        variant === 'link' ? 'min-h-11' : 'min-h-12 px-5',
         'transition-[transform,background-color] duration-100',
         'active:scale-[0.97] motion-reduce:transition-none',
         'motion-reduce:active:scale-100',
