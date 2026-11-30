@@ -2,12 +2,19 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { signOut } from '@/lib/auth-client';
-import { ArrowRight, Bell, ChevronDown, LogOut, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Bell,
+  ChevronDown,
+  FileUp,
+  LayoutDashboard,
+  UserRound,
+  X,
+} from 'lucide-react';
 import {
   WORKER_PROFILE_SETUP,
   WORKER_UPLOAD_CREDENTIALS,
-  HOME,
+  DASHBOARD_WORKER,
 } from '@/lib/routes';
 import {
   BentoGrid,
@@ -21,7 +28,25 @@ import {
   type Column,
   type Tone,
 } from '@/components/ui';
-import { WorkerHeader } from './WorkerHeader';
+import {
+  DashboardShell,
+  type NavGroupSpec,
+} from '@/components/DashboardShell';
+
+const WORKER_NAV: NavGroupSpec[] = [
+  {
+    label: 'My application',
+    items: [
+      { href: DASHBOARD_WORKER, label: 'Dashboard', icon: LayoutDashboard },
+      {
+        href: WORKER_UPLOAD_CREDENTIALS,
+        label: 'Documents',
+        icon: FileUp,
+      },
+      { href: WORKER_PROFILE_SETUP, label: 'Profile', icon: UserRound },
+    ],
+  },
+];
 
 type RelocationCountry = 'germany' | 'uk' | 'australia' | 'usa' | 'japan' | 'middle_east';
 
@@ -245,17 +270,16 @@ export default function WorkerDashboardPage() {
       : missingCount > 0
         ? `${missingCount} document still to upload.`
         : 'Everything is uploaded. We will message you after review.';
-  const signOutAndLeave = async () => {
-    await signOut();
-    router.replace(HOME);
-  };
-
   return (
-    <div className="min-h-screen bg-canvas font-ui text-ink">
-      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-4 sm:px-8 lg:pb-14">
-        <WorkerHeader
-          actions={
-            <>
+    <DashboardShell
+      home={DASHBOARD_WORKER}
+      badge="Worker"
+      groups={WORKER_NAV}
+      profile={{ name: workerName, role: workerRole }}
+      eyebrow={`${country} · ${workerRole}`}
+      title={`Hi, ${firstName}`}
+      intro={subtitle}
+      actions={
               <div className="relative" ref={dropdownRef}>
                 <button
                   type="button"
@@ -273,7 +297,7 @@ export default function WorkerDashboardPage() {
                 </button>
 
                 {showNotifications && (
-                  <div className="absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] origin-top-right rounded-card border border-line bg-surface p-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.25)] motion-safe:animate-[pop_180ms_ease-out]">
+                  <div className="absolute left-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] origin-top-left sm:right-0 sm:left-auto sm:origin-top-right rounded-card border border-line bg-surface p-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.25)] motion-safe:animate-[pop_180ms_ease-out]">
                     <div className="flex items-center justify-between px-3 py-2">
                       <p className="font-display text-title">Updates</p>
                       <div className="flex items-center gap-1">
@@ -326,28 +350,8 @@ export default function WorkerDashboardPage() {
                   </div>
                 )}
               </div>
-              <Button
-                variant="secondary"
-                aria-label="Sign out"
-                onClick={signOutAndLeave}
-              >
-                <LogOut aria-hidden className="size-4" />
-                <span className="hidden sm:inline">Sign out</span>
-              </Button>
-            </>
-          }
-        />
-
-        <section className="flex flex-col gap-2">
-          <p className="text-eyebrow text-ink-muted uppercase">
-            {country} · {workerRole}
-          </p>
-          <h1 className="font-display text-hero lg:text-[3rem]">
-            Hi, {firstName}
-          </h1>
-          <p className="max-w-xl text-base text-ink-muted">{subtitle}</p>
-        </section>
-
+      }
+    >
         <BentoGrid>
           <BentoTile cols={2} tone="accent">
             <p className="text-eyebrow uppercase opacity-80">
@@ -462,7 +466,6 @@ export default function WorkerDashboardPage() {
             />
           </BentoTile>
         </BentoGrid>
-      </div>
-    </div>
+    </DashboardShell>
   );
 }

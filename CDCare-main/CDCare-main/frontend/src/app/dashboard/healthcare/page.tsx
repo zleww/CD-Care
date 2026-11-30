@@ -1,16 +1,17 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
-import { signOut } from '@/lib/auth-client';
-import { HEALTHCARE_PORTAL, HOME } from '@/lib/routes';
+import { HEALTHCARE_PORTAL } from '@/lib/routes';
 import {
-  Users, Search, Plus, Briefcase, LogOut,
+  Users, Search, Plus, Briefcase,
   ShieldCheck, ArrowRight, X, CheckCircle2, Lock, Send, Trash2,
 } from 'lucide-react';
-import { BrandMark } from '@/components/BrandMark';
 import {
-  BentoGrid, BentoTile, Button, EmptyState, Field, SelectField, Stat,
+  DashboardShell,
+  type NavGroupSpec,
+} from '@/components/DashboardShell';
+import {
+  BentoTile, Button, EmptyState, Field, SelectField, Stat,
   StatusPill,
 } from '@/components/ui';
 import {
@@ -102,6 +103,16 @@ const MOCK_CANDIDATES: Candidate[] = [
   }
 ];
 
+const EMPLOYER_NAV: NavGroupSpec[] = [
+  {
+    label: 'Hiring',
+    items: [
+      { href: HEALTHCARE_PORTAL, label: 'Candidates', icon: Users },
+      { href: `${HEALTHCARE_PORTAL}#jobs`, label: 'Job posts', icon: Briefcase },
+    ],
+  },
+];
+
 const COUNTRY_OPTIONS = [
   'Germany', 'United Kingdom', 'United States', 'Australia', 'Japan',
   'Middle East',
@@ -136,7 +147,6 @@ const DEFAULT_FACILITY_JOBS: JobPost[] = [
 ];
 
 export default function HealthcarePortalPage() {
-  const router = useRouter();
 
   // Search and Filtering States
   const [searchTerm, setSearchTerm] = useState('');
@@ -257,46 +267,29 @@ export default function HealthcarePortalPage() {
         </div>
       )}
 
-      <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-4 sm:px-8 lg:pb-14">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <BrandMark href={HEALTHCARE_PORTAL} suffix="Employer" />
-          <div className="flex items-center gap-2">
-            <Button onClick={() => setShowPostModal(true)}>
-              <Plus aria-hidden className="size-4" />
-              <span className="hidden sm:inline">Post a job</span>
-              <span className="sm:hidden">Post</span>
-            </Button>
-            <Button
-              variant="secondary"
-              aria-label="Sign out"
-              onClick={async () => { await signOut(); router.replace(HOME); }}
-            >
-              <LogOut aria-hidden className="size-4" />
-              <span className="hidden sm:inline">Sign out</span>
-            </Button>
-          </div>
-        </header>
-
-        <BentoGrid>
-          <BentoTile cols={2} className="justify-between gap-4">
-            <p className="text-eyebrow text-ink-muted uppercase">
-              Employer dashboard
-            </p>
-            <h1 className="font-display text-headline lg:text-hero">
-              Find pre-screened healthcare workers
-            </h1>
-            <p className="max-w-xl text-base text-ink-muted">
-              Browse Philippine nurses, caregivers and allied health
-              workers. CD Care Ops handles every introduction.
-            </p>
-          </BentoTile>
+      <DashboardShell
+        home={HEALTHCARE_PORTAL}
+        badge="Employer"
+        groups={EMPLOYER_NAV}
+        profile={{ name: 'Employer account', role: 'Healthcare facility' }}
+        eyebrow="Employer dashboard"
+        title="Find pre-screened healthcare workers"
+        intro="Browse Philippine nurses, caregivers and allied health workers. CD Care Ops handles every introduction."
+        actions={
+          <Button onClick={() => setShowPostModal(true)}>
+            <Plus aria-hidden className="size-4" />
+            Post a job
+          </Button>
+        }
+      >
+        <div className="grid grid-cols-2 gap-4 lg:gap-5">
           <BentoTile tone="accent" className="justify-end">
             <Stat value={MOCK_CANDIDATES.length} label="Candidates listed" />
           </BentoTile>
           <BentoTile tone="muted" className="justify-end">
             <Stat value={myJobs.length} label="Your open jobs" />
           </BentoTile>
-        </BentoGrid>
+        </div>
 
         <section aria-labelledby="talent-title" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
@@ -381,7 +374,7 @@ export default function HealthcarePortalPage() {
           )}
         </section>
 
-        <section aria-labelledby="jobs-title" className="flex flex-col gap-4 border-t border-line pt-8">
+        <section id="jobs" aria-labelledby="jobs-title" className="flex scroll-mt-6 flex-col gap-4 border-t border-line pt-8">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h2 id="jobs-title" className="flex items-center gap-2 font-display text-title">
@@ -436,7 +429,7 @@ export default function HealthcarePortalPage() {
             </ul>
           )}
         </section>
-      </div>
+      </DashboardShell>
 
       {showPostJobModal && (
         <div
