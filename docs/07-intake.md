@@ -46,9 +46,10 @@ reasons and notes stay in their own tables.
 | `intake_decide` request_info | same | in_review | action_required; case waits on worker |
 
 Submit needs every required intake item (the ID document) to have a
-current uploaded file that was not found infected. Uploads arrive in
-session 5, so in the app a worker cannot submit until then. Tests
-stand in for the upload with a synthetic file row.
+current uploaded file that was not found infected. Uploads are built
+in session 5 (`08-credential-vault.md`); `intake.test.ts` still stands
+in for the upload with a synthetic file row, `vault.test.ts` submits
+with a real one.
 
 ## Retries and races
 

@@ -33,8 +33,9 @@ Never commit real keys.
 | `migrations/..0800_rls` | RLS helpers, grants, policies, worker decision view |
 | `migrations/..0900_storage` | private `credentials` bucket and policy |
 | `migrations/20261129000100_intake_workflow` | intake workflow functions (create, save draft, submit, withdraw, assign, start review, decide) |
+| `migrations/20261130000100_credential_vault` | upload initiate / complete, owner file access, credentials submit, storage insert and read policies |
 | `seed.sql` | synthetic users, orgs, 18 draft requirement sets, demo case |
-| `tests/database/` | pgTAP schema, access and intake workflow tests |
+| `tests/database/` | pgTAP schema, access, intake workflow and vault tests |
 
 ## Rules for new migrations
 

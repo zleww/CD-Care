@@ -1,7 +1,8 @@
 import { AppError } from './errors';
 
 // Maps errors from the workflow functions (supabase/migrations/
-// 20261129000100_intake_workflow.sql) and Postgres constraints to
+// 20261129000100_intake_workflow.sql and
+// 20261130000100_credential_vault.sql) and Postgres constraints to
 // AppError. Only reason codes go to the caller, never raw DB messages.
 
 type DbError = { code?: string; message?: string; details?: string };
@@ -19,6 +20,13 @@ const MESSAGES: Record<string, string> = {
   idempotency_key_reused:
     'This request key was already used for another request.',
   no_open_case: 'There is no open review case for this application.',
+  item_closed: 'This document cannot take a new file right now.',
+  too_many_uploads:
+    'Too many uploads in progress for this document. Wait and retry.',
+  version_limit: 'This document has too many versions. Contact Ops.',
+  nothing_to_submit: 'There is nothing new to submit.',
+  file_not_uploaded: 'This file was not uploaded.',
+  file_quarantined: 'This file was not accepted.',
 };
 
 // Details that are safe to return: state names, ids the caller may
@@ -29,7 +37,10 @@ function safeDetails(reason: string, details?: string) {
     case 'version_mismatch':
       return { reason, currentVersion: Number(details) };
     case 'invalid_state':
+    case 'item_closed':
       return { reason, status: details };
+    case 'size_not_allowed':
+      return { reason, maxBytes: Number(details) };
     case 'application_exists':
       return { reason, applicationId: details };
     case 'missing_required_items':
@@ -55,7 +66,7 @@ export function fromDbError(err: DbError): AppError {
         safeDetails(reason, err.details));
     case 'CD400':
       return new AppError(400, 'validation_error',
-        'Some fields are invalid.', { reason });
+        'Some fields are invalid.', safeDetails(reason, err.details));
     // check_violation, invalid input, out of range.
     case '23514':
     case '22P02':
