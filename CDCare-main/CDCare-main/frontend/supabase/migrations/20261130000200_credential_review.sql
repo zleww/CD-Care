@@ -363,7 +363,10 @@ begin
 
   -- Assigned reviewer: own case. Ops admin: only with the file
   -- permission and a live, time-limited grant for this case (OD-32).
-  if private.is_assigned_application(f.application_id) then
+  -- The reviewer role is required too, so an assignment kept after
+  -- the role was revoked does not open files.
+  if private.is_assigned_application(f.application_id)
+     and private.has_ops_role(array['ops_reviewer']) then
     v_grant := null;
   elsif private.is_ops_admin() then
     if not private.has_applicant_file_access() then
