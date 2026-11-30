@@ -1,15 +1,7 @@
 import type { ReactNode } from 'react';
-import { ADMIN_PORTAL } from '@/lib/routes';
 import { OpsShell } from '../ops/OpsShell';
 
-export const ADMIN_NAV = [
-  { href: ADMIN_PORTAL, label: 'Overview' },
-  { href: `${ADMIN_PORTAL}/staff`, label: 'Staff' },
-  { href: `${ADMIN_PORTAL}/file-access`, label: 'File access' },
-  { href: `${ADMIN_PORTAL}/reconsiderations`, label: 'Reconsideration' },
-];
-
-// Every admin page: the Ops top bar with the admin nav.
+// Every admin page: the Ops layout, with an admin eyebrow.
 export function AdminFrame(props: {
   eyebrow?: string;
   title: string;
@@ -18,7 +10,7 @@ export function AdminFrame(props: {
   children: ReactNode;
 }) {
   return (
-    <OpsShell {...props} nav={ADMIN_NAV} home={ADMIN_PORTAL} badge="Admin" />
+    <OpsShell {...props} />
   );
 }
 

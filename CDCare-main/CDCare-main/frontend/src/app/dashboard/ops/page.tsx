@@ -13,8 +13,7 @@ import {
   statusLabel,
   statusTone,
 } from './ops-labels';
-import { ArrowRight, Building2, Info, Search, X } from 'lucide-react';
-import { ADMIN_PORTAL } from '@/lib/routes';
+import { Building2, Info, Search, X } from 'lucide-react';
 import {
   BentoGrid,
   BentoTile,
@@ -203,7 +202,7 @@ export default function OpsDashboardPage() {
       header: 'Reference',
       primary: true,
       cell: (c) => (
-        <span className="font-medium tabular-nums">{c.publicRef}</span>
+        <span className="font-medium whitespace-nowrap tabular-nums">{c.publicRef}</span>
       ),
     },
     {
@@ -252,7 +251,7 @@ export default function OpsDashboardPage() {
           </Button>
           <Link
             href={caseHref(c)}
-            className="inline-flex min-h-11 items-center rounded-control px-2 text-sm font-medium text-accent hover:underline"
+            className="inline-flex min-h-11 items-center rounded-control px-2 text-sm font-medium whitespace-nowrap text-accent hover:underline"
           >
             Open case
           </Link>
@@ -275,15 +274,6 @@ export default function OpsDashboardPage() {
       eyebrow={me ? (me.isAdmin ? 'Ops admin' : 'Reviewer') : 'Ops'}
       title="Overview"
       intro="Open reviews and requests from employers."
-      actions={me?.isAdmin && (
-        <Link
-          href={ADMIN_PORTAL}
-          className="inline-flex min-h-11 items-center gap-2 rounded-control text-sm font-medium text-accent hover:underline"
-        >
-          Admin area
-          <ArrowRight aria-hidden className="size-4" />
-        </Link>
-      )}
     >
       {showToast && (
         <div

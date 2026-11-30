@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import { ADMIN_PORTAL, OPS_PORTAL } from '@/lib/routes';
+import { ADMIN_PORTAL } from '@/lib/routes';
 import { BentoGrid, Stat, cn } from '@/components/ui';
 import { requireOpsAdminPage } from '@/server/identity/page-guard';
 import { createUserClient } from '@/server/identity/supabase';
@@ -55,15 +55,6 @@ export default async function AdminOverviewPage() {
       eyebrow="Ops admin"
       title="Admin"
       intro="Staff, file access and reconsideration requests. Case decisions stay in the Ops console."
-      actions={
-        <Link
-          href={OPS_PORTAL}
-          className="inline-flex min-h-11 items-center gap-2 rounded-control text-sm font-medium text-accent hover:underline"
-        >
-          Go to Ops console
-          <ArrowRight aria-hidden className="size-4" />
-        </Link>
-      }
     >
       {!counts && (
         <p role="alert" className="text-sm text-bad">{LOAD_ERROR}</p>

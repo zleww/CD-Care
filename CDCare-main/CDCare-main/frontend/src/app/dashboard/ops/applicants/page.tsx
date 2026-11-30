@@ -28,7 +28,7 @@ const COLUMNS: Column<QueueRow>[] = [
         className="group flex items-center gap-2 font-medium text-ink hover:text-accent"
       >
         <span className="flex flex-col">
-          <span className="tabular-nums">{a.publicRef}</span>
+          <span className="whitespace-nowrap tabular-nums">{a.publicRef}</span>
           <span className="text-sm font-normal text-ink-muted">
             {stageLabel(a.stage)} review
           </span>
