@@ -366,3 +366,84 @@ describe('intake API: denials and contracts', () => {
         /internalNote|reviewerId|addressText/);
     });
 });
+
+describe('vault API: denials and contracts', () => {
+  const APP_B = '00000000-0000-4000-d000-00000000000b';
+  const FILE_A = '00000000-0000-4000-f000-000000000001';
+
+  async function send(path: string, body: unknown, jar?: Jar,
+    extra: Record<string, string> = {}) {
+    return fetch(APP + path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: APP,
+        ...(jar ? { Cookie: jar.header() } : {}),
+        ...extra,
+      },
+      body: JSON.stringify(body),
+      redirect: 'manual',
+    });
+  }
+
+  async function idItemOfB(jar: Jar) {
+    const res = await get(`/api/applications/${APP_B}/credentials`, jar);
+    const body = await res.json();
+    return body.items[0].requirementId as string;
+  }
+
+  it('anonymous gets 401 on the checklist and file routes', async () => {
+    expect((await get(`/api/applications/${APP_B}/credentials`)).status)
+      .toBe(401);
+    expect((await send(`/api/files/${FILE_A}/signed-url`, {})).status)
+      .toBe(401);
+    expect((await send(`/api/files/${FILE_A}/complete`, {})).status)
+      .toBe(401);
+  });
+
+  it.each([
+    ['another worker', EMAILS.workerB, 'worker'],
+    ['an unrelated employer', EMAILS.employer, 'employer'],
+    ['an unassigned reviewer', EMAILS.reviewerOther, 'ops'],
+  ])('%s gets 404 on worker A checklist and file', async (_l, email,
+    portal) => {
+    const { jar } = await signIn(email, portal);
+    expect((await get(`/api/applications/${APP_A}/credentials`, jar))
+      .status).toBe(404);
+    expect((await send(`/api/files/${FILE_A}/signed-url`, {}, jar))
+      .status).toBe(404);
+  });
+
+  it('upload start needs a key, a same-site origin and valid fields',
+    async () => {
+      const { jar } = await signIn(EMAILS.workerB, 'worker');
+      const req = await idItemOfB(jar);
+      const path = `/api/applications/${APP_B}/requirements/${req}`
+        + '/uploads';
+      const body = {
+        fileName: 'synthetic.pdf', mime: 'application/pdf',
+        sizeBytes: 100,
+      };
+      expect((await send(path, body, jar)).status).toBe(400);
+      const key = { 'Idempotency-Key': `http-${randomUUID()}` };
+      expect((await send(path, body, jar,
+        { ...key, Origin: 'https://evil.example' })).status).toBe(403);
+      const bad = await send(path, { ...body, fileName: '../x.pdf' },
+        jar, key);
+      expect(bad.status).toBe(400);
+      const ok = await send(path, body, jar, key);
+      expect(ok.status).toBe(201);
+      const started = await ok.json();
+      expect(started).toMatchObject({
+        uploadState: 'initiated', replayed: false,
+      });
+      expect(started.upload.token).toBeTruthy();
+      // Completing without bytes is a failure, never a success.
+      const done = await send(`/api/files/${started.fileId}/complete`,
+        {}, jar);
+      expect(done.status).toBe(409);
+      expect(await done.json()).toMatchObject({
+        error: { details: { reason: 'upload_failed' } },
+      });
+    });
+});
