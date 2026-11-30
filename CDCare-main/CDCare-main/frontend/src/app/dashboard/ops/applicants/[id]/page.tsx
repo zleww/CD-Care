@@ -3,10 +3,13 @@
 import React, {
   use, useCallback, useEffect, useRef, useState,
 } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
-  ArrowLeft, ShieldCheck, FileText, Calendar, Globe, Eye, Lock,
+  AlertTriangle, ArrowLeft, FileText, Calendar, Globe, Eye, Lock,
 } from 'lucide-react';
+import { OPS_PORTAL } from '@/lib/routes';
+import { EmptyState } from '@/components/ui';
+import { OpsShell } from '../../OpsShell';
 import type { ApiResult } from '@/lib/auth-client';
 import type {
   ApplicationSummary,
@@ -39,35 +42,32 @@ import {
 // server re-checks each call. Internal notes stay on this ops-only
 // screen and are never part of a worker response.
 
-const card = `p-6 rounded-3xl bg-slate-900/80 border border-white/10
-  space-y-4 backdrop-blur-md`;
-const heading = 'text-xs font-bold text-white uppercase tracking-wider';
-const label = `text-[10px] font-bold text-slate-400 uppercase
-  tracking-wider block`;
-const field = `w-full bg-white/5 border border-white/10 rounded-2xl p-3
-  text-xs text-white focus:outline-none focus:border-purple-500`;
-const btnBad = `py-3 rounded-xl bg-rose-600/20 hover:bg-rose-600
-  text-rose-300 hover:text-white border border-rose-500/30 text-xs
-  font-bold transition-all cursor-pointer disabled:opacity-50`;
-const btnMid = `py-3 rounded-xl bg-cyan-600/20 hover:bg-cyan-600
-  text-cyan-300 hover:text-white border border-cyan-500/30 text-xs
-  font-bold transition-all cursor-pointer disabled:opacity-50`;
-const btnGood = `py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500
-  text-white text-xs font-bold shadow-lg shadow-emerald-600/30
-  transition-all cursor-pointer disabled:opacity-50`;
-const btnPlain = `py-3 rounded-xl bg-purple-600/20 hover:bg-purple-600
-  text-purple-300 hover:text-white border border-purple-500/30 text-xs
-  font-bold transition-all cursor-pointer disabled:opacity-50`;
+const card = 'flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6';
+const heading = 'font-display text-title text-ink';
+const label = 'block text-sm font-medium text-ink';
+const field = `w-full rounded-control border border-line-strong bg-surface
+  p-3 text-base text-ink focus-visible:outline-2
+  focus-visible:outline-accent`;
+const btnBase = `inline-flex min-h-12 items-center justify-center gap-2
+  rounded-control px-4 text-base font-medium transition-colors
+  active:scale-[0.97] motion-reduce:active:scale-100
+  focus-visible:outline-2 focus-visible:outline-offset-2
+  focus-visible:outline-accent disabled:cursor-not-allowed
+  disabled:opacity-50`;
+// One filled action (approve); the rest are outlined.
+const btnBad = `${btnBase} border border-bad text-bad hover:bg-bad-soft`;
+const btnMid = `${btnBase} border border-line-strong text-ink
+  hover:bg-neutral-soft`;
+const btnGood = `${btnBase} bg-accent text-on-accent hover:bg-accent-hover`;
+const btnPlain = `${btnBase} border border-line-strong text-ink
+  hover:bg-neutral-soft`;
 
 function pill(tone: Tone): string {
-  const base = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold border';
-  if (tone === 'good') {
-    return `${base} bg-emerald-500/10 text-emerald-400 border-emerald-500/30`;
-  }
-  if (tone === 'bad') {
-    return `${base} bg-rose-500/10 text-rose-400 border-rose-500/30`;
-  }
-  return `${base} bg-cyan-500/10 text-cyan-300 border-cyan-500/30`;
+  const base = `inline-flex items-center rounded-full px-2.5 py-1
+    text-sm font-medium whitespace-nowrap`;
+  if (tone === 'good') return `${base} bg-ok-soft text-ok`;
+  if (tone === 'bad') return `${base} bg-bad-soft text-bad`;
+  return `${base} bg-info-soft text-info`;
 }
 
 const REASON_CODE_LABELS: Record<RejectReasonCode, string> = {
@@ -125,7 +125,6 @@ async function fetchCase(id: string): Promise<CaseData> {
 export default function CandidateProfilePage(
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const router = useRouter();
   const { id } = use(params);
 
   const [me, setMe] = useState<OpsSessionView | null>(null);
@@ -267,20 +266,21 @@ export default function CandidateProfilePage(
     window.open(r.data.url, '_blank', 'noopener,noreferrer');
   }
 
+  const backLink = (
+    <Link
+      href={OPS_PORTAL}
+      className="inline-flex min-h-11 items-center gap-2 rounded-control text-sm font-medium text-accent hover:underline"
+    >
+      <ArrowLeft aria-hidden className="size-4" />
+      Back to overview
+    </Link>
+  );
+
   if (loadError) {
     return (
-      <div className="min-h-screen bg-[#060b19] text-white p-8">
-        <button
-          type="button"
-          onClick={() => router.push('/dashboard/ops')}
-          className="text-slate-400 hover:text-white text-xs font-semibold
-            flex items-center gap-2 cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4 text-cyan-400" />
-          Back to Triage Queue
-        </button>
-        <p className="pt-8 text-sm text-slate-300">{loadError}</p>
-      </div>
+      <OpsShell title="Case" actions={backLink}>
+        <EmptyState kind="error" icon={AlertTriangle} title={loadError} />
+      </OpsShell>
     );
   }
 
@@ -291,45 +291,36 @@ export default function CandidateProfilePage(
     ? item?.label : checklistItem?.label;
 
   return (
-    <div className="min-h-screen bg-[#060b19] text-white font-sans p-6 md:p-8 relative overflow-hidden">
-
-      {/* High-Contrast Toast Notification */}
+    <OpsShell
+      eyebrow={stageLabel(stage) + ' review'}
+      title={app?.publicRef ?? 'Loading case'}
+      intro={app
+        ? `${professionLabel(app.profession)} · ${destinationLabel(app.destination)}`
+        : undefined}
+      actions={backLink}
+    >
       {showToast && (
-        <div role="status" className="fixed top-6 right-6 z-50 bg-purple-950 border border-purple-500 text-purple-200 px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2 text-xs font-semibold animate-fade-in">
-          <ShieldCheck className="w-4 h-4 text-purple-400 shrink-0" />
-          <span>{showToast}</span>
+        <div
+          role="status"
+          className="fixed right-4 bottom-4 z-50 rounded-control bg-ink px-4 py-3 text-sm text-canvas motion-safe:animate-[pop_180ms_ease-out]"
+        >
+          {showToast}
         </div>
       )}
 
-      {/* TOP NAVIGATION */}
-      <div className="max-w-7xl mx-auto flex justify-between items-center pb-6 border-b border-white/10">
-        <button
-          type="button"
-          onClick={() => router.push('/dashboard/ops')}
-          className="text-slate-400 hover:text-white text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer group"
-        >
-          <ArrowLeft className="w-4 h-4 text-cyan-400 group-hover:-translate-x-1 transition-transform" />
-          Back to Triage Queue
-        </button>
-
-        <span className="text-xs font-bold uppercase tracking-wider text-purple-400 bg-purple-500/10 px-3 py-1 rounded-full border border-purple-500/20 flex items-center gap-1.5">
-          <ShieldCheck className="w-3.5 h-3.5" /> Candidate ID: {app?.publicRef ?? '...'}
-        </span>
-      </div>
-
       {/* 66/33 SPLIT-PANE AUDIT WORKSPACE */}
-      <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 pt-6">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-6">
 
         {/* LEFT PANE (66% WIDTH): DOCUMENT PREVIEWER */}
-        <div className="lg:col-span-8 bg-slate-900/80 border border-white/10 rounded-3xl p-6 space-y-4 backdrop-blur-md flex flex-col justify-between min-h-[500px]">
-          <div className="space-y-2 border-b border-white/10 pb-4 flex justify-between items-center">
+        <div className="lg:col-span-8 lg:sticky lg:top-4 lg:self-start rounded-card border border-line bg-surface p-5 sm:p-6 space-y-4 flex flex-col">
+          <div className="space-y-2 border-b border-line pb-4 flex justify-between items-center">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 bg-cyan-500/10 px-2.5 py-0.5 rounded-full border border-cyan-500/20">
-                Document Inspection
+              <span className="text-sm font-semibold text-accent bg-info-soft px-2.5 py-0.5 rounded-full border border-line">
+                Document
               </span>
-              <h2 className="text-lg font-bold text-white pt-1">{docName ?? 'Select a document'}</h2>
+              <h2 className="text-lg font-semibold text-ink pt-1">{docName ?? 'Select a document'}</h2>
             </div>
-            <span className="text-xs font-mono text-slate-400">
+            <span className="text-sm tabular-nums text-ink-muted">
               {item?.currentFile
                 ? `${scanLabel(item.currentFile.scanState)} • v${item.currentFile.versionNo}`
                 : stageLabel(stage)}
@@ -337,15 +328,15 @@ export default function CandidateProfilePage(
           </div>
 
           {/* FILE ACCESS */}
-          <div className="flex-1 bg-[#0b1329] border border-white/10 rounded-2xl p-8 flex flex-col items-center justify-center space-y-3 text-center">
-            <FileText className="w-16 h-16 text-cyan-400 opacity-80" />
+          <div className="bg-neutral-soft border border-line rounded-control px-6 py-12 flex flex-col items-center justify-center space-y-3 text-center">
+            <FileText aria-hidden className="size-12 text-ink-muted" />
             {stage === 'credentials' && item && (
               <>
                 <div className="space-y-1">
-                  <p className="text-sm font-bold text-white">
+                  <p className="text-sm font-semibold text-ink">
                     {item.currentFile?.originalName ?? 'No file uploaded'}
                   </p>
-                  <p className="text-xs text-slate-400 font-mono">
+                  <p className="text-sm text-ink-muted tabular-nums">
                     {item.isRequired ? 'Required' : 'Optional'} • Level {item.level}
                     {item.validityMonths ? ` • valid ${item.validityMonths} months from issue` : ''}
                   </p>
@@ -357,19 +348,19 @@ export default function CandidateProfilePage(
                 {item.canOpenFile && (
                   <button type="button" disabled={busy} onClick={openFile}
                     className={`${btnPlain} px-5 flex items-center gap-2`}>
-                    <Eye className="w-3.5 h-3.5" /> Download File (60 s link)
+                    <Eye aria-hidden className="size-4" /> Open file (link lasts 60 s)
                   </button>
                 )}
                 {!item.canOpenFile && item.currentFile && (
-                  <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5" />
+                  <p className="text-sm text-ink-muted flex items-center gap-1.5">
+                    <Lock aria-hidden className="size-4" />
                     {item.currentFile.scanState !== 'clean'
                       ? 'Opens after a clean malware scan.'
                       : 'Ask for case access to open this file.'}
                   </p>
                 )}
                 {review?.fileAccessUntil && (
-                  <p className="text-[11px] text-purple-300">
+                  <p className="text-sm text-accent">
                     Case access granted until {when(review.fileAccessUntil)}.
                   </p>
                 )}
@@ -377,12 +368,12 @@ export default function CandidateProfilePage(
             )}
             {stage === 'intake' && checklistItem && (
               <div className="space-y-1">
-                <p className="text-sm font-bold text-white">{checklistItem.label}</p>
-                <p className="text-xs text-slate-400 font-mono">
+                <p className="text-sm font-semibold text-ink">{checklistItem.label}</p>
+                <p className="text-sm text-ink-muted tabular-nums">
                   Intake upload: {checklistItem.status.replace('_', ' ')}
                 </p>
                 {checklistItem.hint && (
-                  <p className="text-xs text-slate-500">{checklistItem.hint}</p>
+                  <p className="text-sm text-ink-muted">{checklistItem.hint}</p>
                 )}
               </div>
             )}
@@ -390,7 +381,7 @@ export default function CandidateProfilePage(
 
           {/* ESCALATION ACCESS (ops admin, D-09) */}
           {actions.includes('request_file_access') && (
-            <div className="space-y-2 border-t border-white/10 pt-4">
+            <div className="space-y-2 border-t border-line pt-4">
               <label htmlFor="access-reason" className={label}>
                 Reason for case file access (logged, 60 minutes)
               </label>
@@ -406,32 +397,32 @@ export default function CandidateProfilePage(
                     'Case file access granted for 60 minutes.',
                   )) setAccessReason('');
                 }}>
-                Request Case Access
+                Request case access
               </button>
             </div>
           )}
 
           {/* DECISION HISTORY */}
           {item && item.decisions.length > 0 && (
-            <div className="space-y-2 border-t border-white/10 pt-4 text-left">
-              <h4 className={heading}>Decision History</h4>
+            <div className="space-y-2 border-t border-line pt-4 text-left">
+              <h4 className={heading}>Decision history</h4>
               {item.decisions.map((d) => (
-                <div key={d.id} className="p-3 rounded-2xl bg-white/5 border border-white/10 text-xs space-y-1">
-                  <p className="text-slate-200 font-semibold">
+                <div key={d.id} className="p-3 rounded-control bg-neutral-soft border border-line text-sm space-y-1">
+                  <p className="text-ink font-semibold">
                     {d.decision.replace('_', ' ')} • {when(d.decidedAt)}
                   </p>
                   {d.workerReason && (
-                    <p className="text-slate-300">Worker sees: {d.workerReason}</p>
+                    <p className="text-ink">Worker sees: {d.workerReason}</p>
                   )}
                   {d.internalNote && (
-                    <p className="text-purple-300">Internal: {d.internalNote}</p>
+                    <p className="text-accent">Internal: {d.internalNote}</p>
                   )}
                 </div>
               ))}
             </div>
           )}
 
-          <div className="text-center text-[11px] text-slate-500">
+          <div className="text-center text-sm text-ink-muted">
             Every file open is logged. Links expire after 60 seconds.
           </div>
         </div>
@@ -442,30 +433,30 @@ export default function CandidateProfilePage(
           {/* Candidate Dossier Header */}
           <div className={card}>
             <div className="space-y-1">
-              <h3 className="text-lg font-bold text-white">
+              <h3 className="text-lg font-semibold text-ink">
                 {worker
                   ? [worker.firstName, worker.middleName, worker.lastName]
                     .filter(Boolean).join(' ')
-                  : 'Loading...'}
+                  : 'Loading…'}
               </h3>
-              <p className="text-xs text-purple-300 font-semibold">
-                {app ? `${professionLabel(app.profession)} • ${destinationLabel(app.destination)} Path` : ''}
+              <p className="text-sm text-accent font-semibold">
+                {app ? `${professionLabel(app.profession)} • ${destinationLabel(app.destination)}` : ''}
               </p>
             </div>
 
             {worker && (
-              <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2 text-xs">
-                <p className="text-slate-300 flex items-center gap-2">
-                  <Calendar className="w-3.5 h-3.5 text-cyan-400 shrink-0" /> Born {worker.dateOfBirth}
+              <div className="p-3.5 rounded-control bg-neutral-soft border border-line space-y-2 text-sm">
+                <p className="text-ink flex items-center gap-2">
+                  <Calendar aria-hidden className="size-4 text-accent shrink-0" /> Born {worker.dateOfBirth}
                 </p>
-                <p className="text-slate-300 flex items-center gap-2">
-                  <Globe className="w-3.5 h-3.5 text-cyan-400 shrink-0" /> {worker.nationality}
+                <p className="text-ink flex items-center gap-2">
+                  <Globe aria-hidden className="size-4 text-accent shrink-0" /> {worker.nationality}
                 </p>
               </div>
             )}
 
-            <div className="flex justify-between items-center text-xs pt-1 border-t border-white/10">
-              <span className="text-slate-400">Current Status:</span>
+            <div className="flex justify-between items-center text-sm pt-1 border-t border-line">
+              <span className="text-ink-muted">Status</span>
               {app && (
                 <span className={pill(statusTone(app.status))}>
                   {stageLabel(app.stage)} • {statusLabel(app.status)}
@@ -473,9 +464,9 @@ export default function CandidateProfilePage(
               )}
             </div>
             {caseInfo && (
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-400">Case:</span>
-                <span className="text-slate-300">
+              <div className="flex justify-between items-center text-sm">
+                <span className="text-ink-muted">Case:</span>
+                <span className="text-ink">
                   {caseInfo.status.replaceAll('_', ' ')} •{' '}
                   {!caseInfo.assigneeId ? 'unassigned'
                     : caseInfo.assigneeId === me?.userId ? 'assigned to you'
@@ -486,10 +477,10 @@ export default function CandidateProfilePage(
             )}
           </div>
 
-          {/* Case Controls: assign (ops admin) and start review */}
+          {/* Case controls: assign (ops admin) and start review */}
           {(actions.includes('assign') || actions.includes('start_review')) && (
             <div className={card}>
-              <h4 className={heading}>Case Controls</h4>
+              <h4 className={heading}>Case controls</h4>
               {actions.includes('assign') && (
                 <div className="space-y-2">
                   <label htmlFor="assignee" className={label}>
@@ -521,7 +512,7 @@ export default function CandidateProfilePage(
                     () => opsApi.startReview(stage, id, app.version),
                     'Review started.',
                   )}>
-                  Start Review
+                  Start review
                 </button>
               )}
             </div>
@@ -529,26 +520,26 @@ export default function CandidateProfilePage(
 
           {/* Document Checklist Selection */}
           <div className={card}>
-            <h4 className={heading}>Submitted Credentials Deck</h4>
+            <h4 className={heading}>Documents</h4>
             <div className="space-y-2">
               {stage === 'credentials' && items.map((doc) => (
                 <button
                   key={doc.requirementId}
                   type="button"
                   onClick={() => setActiveDoc(doc.requirementId)}
-                  className={`w-full p-3 rounded-2xl border text-left text-xs transition-all cursor-pointer flex items-center justify-between ${
+                  className={`w-full p-3 rounded-control border text-left text-sm transition-all cursor-pointer flex items-center justify-between ${
                     activeDoc === doc.requirementId
-                      ? 'bg-purple-600/20 border-purple-500 text-purple-200 font-bold'
-                      : 'bg-white/5 border-white/10 text-slate-300 hover:border-white/20'
+                      ? 'bg-info-soft border-accent text-ink font-semibold'
+                      : 'bg-surface border-line text-ink hover:border-line-strong'
                   }`}
                 >
                   <span className="truncate max-w-[180px]">
                     {doc.label}
-                    <span className="block text-[10px] font-normal text-slate-400">
+                    <span className="block text-sm font-normal text-ink-muted">
                       {outcomeLabel(doc.reviewOutcome)}
                     </span>
                   </span>
-                  <Eye className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <Eye aria-hidden className="size-4 text-accent shrink-0" />
                 </button>
               ))}
               {stage === 'intake' && intake?.checklist.map((doc) => (
@@ -556,14 +547,14 @@ export default function CandidateProfilePage(
                   key={doc.id}
                   type="button"
                   onClick={() => setActiveDoc(doc.id)}
-                  className={`w-full p-3 rounded-2xl border text-left text-xs transition-all cursor-pointer flex items-center justify-between ${
+                  className={`w-full p-3 rounded-control border text-left text-sm transition-all cursor-pointer flex items-center justify-between ${
                     activeDoc === doc.id
-                      ? 'bg-purple-600/20 border-purple-500 text-purple-200 font-bold'
-                      : 'bg-white/5 border-white/10 text-slate-300 hover:border-white/20'
+                      ? 'bg-info-soft border-accent text-ink font-semibold'
+                      : 'bg-surface border-line text-ink hover:border-line-strong'
                   }`}
                 >
                   <span className="truncate max-w-[180px]">{doc.label}</span>
-                  <Eye className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <Eye aria-hidden className="size-4 text-accent shrink-0" />
                 </button>
               ))}
             </div>
@@ -571,10 +562,10 @@ export default function CandidateProfilePage(
 
           {/* Audit Decision: worker-facing reason and internal note */}
           <div className={card}>
-            <h4 className={heading}>Audit Decision & Comments</h4>
+            <h4 className={heading}>Decision</h4>
 
             {!canDecideItem ? (
-              <p className="text-xs text-slate-400">
+              <p className="text-sm text-ink-muted">
                 {actions.includes('start_review')
                   ? 'Start the review to record decisions.'
                   : stage === 'credentials' && item?.reviewOutcome !== 'pending_review'
@@ -585,7 +576,7 @@ export default function CandidateProfilePage(
               <>
                 <div className="space-y-1.5">
                   <label htmlFor="worker-reason" className={label}>
-                    Reason Shown to Worker
+                    Reason shown to worker
                   </label>
                   <textarea id="worker-reason" rows={3} className={field}
                     placeholder="Required unless approving (e.g. Upload the full bio page)."
@@ -594,7 +585,7 @@ export default function CandidateProfilePage(
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="internal-note" className={label}>
-                    Internal Note (ops only)
+                    Internal note (ops only)
                   </label>
                   <textarea id="internal-note" rows={2} className={field}
                     placeholder="Never shown to the worker."
@@ -615,7 +606,7 @@ export default function CandidateProfilePage(
                       </div>
                       <div className="space-y-1.5">
                         <label htmlFor="expires-on" className={label}>
-                          Printed Expiry
+                          Printed expiry
                         </label>
                         <input id="expires-on" type="date" className={field}
                           value={expiresOn}
@@ -650,7 +641,7 @@ export default function CandidateProfilePage(
                     <button type="button" className={btnMid}
                       disabled={busy || !workerReason.trim()}
                       onClick={() => decideIntake('request_info')}>
-                      Ask Info
+                      Ask for info
                     </button>
                     <button type="button" className={btnGood}
                       disabled={busy}
@@ -666,8 +657,8 @@ export default function CandidateProfilePage(
           {/* Whole-application rejection (ops admin, D-06) */}
           {actions.includes('reject_application') && app && (
             <div className={card}>
-              <h4 className={heading}>Reject Whole Application</h4>
-              <p className="text-[11px] text-slate-400">
+              <h4 className={heading}>Reject whole application</h4>
+              <p className="text-sm text-ink-muted">
                 Only for a documented case-level reason. The worker can ask
                 for reconsideration within 30 days.
               </p>
@@ -700,7 +691,7 @@ export default function CandidateProfilePage(
                     setRejectNote('');
                   }
                 }}>
-                Reject Application
+                Reject application
               </button>
             </div>
           )}
@@ -709,24 +700,24 @@ export default function CandidateProfilePage(
           {recon?.rejection && (
             <div className={card}>
               <h4 className={heading}>Reconsideration</h4>
-              <p className="text-xs text-slate-300">
+              <p className="text-sm text-ink">
                 Rejected {when(recon.rejection.decidedAt)}:{' '}
                 {REASON_CODE_LABELS[recon.rejection.reasonCode]}.
               </p>
               {!recon.request && (
-                <p className="text-xs text-slate-400">
+                <p className="text-sm text-ink-muted">
                   No request yet. The worker can ask until{' '}
                   {when(recon.rejection.requestBy)}.
                 </p>
               )}
               {recon.request && (
-                <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-xs space-y-1">
-                  <p className="text-slate-200 font-semibold">
+                <div className="p-3 rounded-control bg-neutral-soft border border-line text-sm space-y-1">
+                  <p className="text-ink font-semibold">
                     {recon.request.status} • {when(recon.request.requestedAt)}
                   </p>
-                  <p className="text-slate-300">{recon.request.message}</p>
+                  <p className="text-ink">{recon.request.message}</p>
                   {recon.request.outcomeReason && (
-                    <p className="text-slate-400">
+                    <p className="text-ink-muted">
                       Answer: {recon.request.outcomeReason}
                     </p>
                   )}
@@ -755,7 +746,7 @@ export default function CandidateProfilePage(
                             ? 'Rejection upheld.'
                             : 'Review reopened.')) setReconReason('');
                         }}>
-                        {outcome === 'upheld' ? 'Uphold' : 'Reopen Review'}
+                        {outcome === 'upheld' ? 'Uphold' : 'Reopen review'}
                       </button>
                     ))}
                   </div>
@@ -766,6 +757,6 @@ export default function CandidateProfilePage(
 
         </div>
       </div>
-    </div>
+    </OpsShell>
   );
 }

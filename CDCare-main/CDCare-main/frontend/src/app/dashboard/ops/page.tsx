@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { signOut } from '@/lib/auth-client';
 import type { OpsSessionView } from '@/lib/contracts/ops';
 import { loadQueues, opsApi, type QueueRow } from '@/lib/ops-client';
 import {
@@ -14,10 +13,53 @@ import {
   statusLabel,
   statusTone,
 } from './ops-labels';
-import { 
-  Users, ShieldCheck, Clock, CheckCircle2, AlertTriangle, 
-  Search, Lock, Building2, UserCheck, UserX, Mail, RefreshCw, LogOut, ArrowRight, X, Shield
-} from 'lucide-react';
+import { Building2, Info, Search, X } from 'lucide-react';
+import {
+  BentoGrid,
+  BentoTile,
+  Button,
+  DataTable,
+  EmptyState,
+  Stat,
+  StatusPill,
+  cn,
+  type Column,
+} from '@/components/ui';
+import { OpsShell, pillTone } from './OpsShell';
+
+function SearchBox({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div className="relative w-full sm:w-72">
+      <label htmlFor={id} className="sr-only">
+        {label}
+      </label>
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted"
+      />
+      <input
+        id={id}
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="min-h-12 w-full rounded-control border border-line-strong bg-surface pr-4 pl-10 text-base focus-visible:outline-2 focus-visible:outline-accent"
+      />
+    </div>
+  );
+}
 import {
   useLocalStorageItem,
   parseStoredArray,
@@ -145,422 +187,361 @@ export default function OpsDashboardPage() {
       u.id.toLowerCase().includes(userSearchTerm.toLowerCase())
   );
 
+  const caseHref = (c: QueueRow) =>
+    `/dashboard/ops/applicants/${c.applicationId}`;
+  const pending = candidates.filter(
+    (c) => c.status === 'submitted' || c.status === 'in_review',
+  ).length;
+  const waiting = candidates.filter(
+    (c) => c.status === 'action_required',
+  ).length;
+
+  const queueColumns: Column<QueueRow>[] = [
+    {
+      key: 'ref',
+      header: 'Reference',
+      primary: true,
+      cell: (c) => (
+        <span className="font-medium tabular-nums">{c.publicRef}</span>
+      ),
+    },
+    {
+      key: 'review',
+      header: 'Review',
+      cell: (c) => (
+        <span className="flex flex-col">
+          <span>{stageLabel(c.stage)}</span>
+          <span className="text-sm text-ink-muted">
+            {assigneeLabel(c)} · {ageLabel(c.reviewAgeHours)}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: 'role',
+      header: 'Profession',
+      cell: (c) => professionLabel(c.profession),
+    },
+    {
+      key: 'dest',
+      header: 'Destination',
+      cell: (c) => destinationLabel(c.destination),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (c) => (
+        <StatusPill
+          tone={pillTone(statusTone(c.status))}
+          label={statusLabel(c.status)}
+        />
+      ),
+    },
+    {
+      key: 'act',
+      header: 'Actions',
+      cell: (c) => (
+        <span className="flex justify-end gap-1">
+          <Button
+            variant="link"
+            className="px-2 text-sm"
+            onClick={() => setSelectedCandidate(c)}
+          >
+            Summary
+          </Button>
+          <Link
+            href={caseHref(c)}
+            className="inline-flex min-h-11 items-center rounded-control px-2 text-sm font-medium text-accent hover:underline"
+          >
+            Open case
+          </Link>
+        </span>
+      ),
+    },
+  ];
+
+  type TabId = typeof activeTab;
+  const TABS: { id: TabId; label: string }[] = [
+    { id: 'triage', label: 'Review queue' },
+    { id: 'healthcare_log', label: 'Employer requests' },
+    ...(currentUserRole === 'Super Admin'
+      ? [{ id: 'user_management' as const, label: 'Staff and roles' }]
+      : []),
+  ];
+
   return (
-    <div className="flex min-h-screen bg-[#060b19] text-white font-sans selection:bg-purple-500 selection:text-white relative overflow-hidden">
-      
-      {/* Toast Feedback Notification */}
+    <OpsShell
+      eyebrow={me ? (me.isAdmin ? 'Ops admin' : 'Reviewer') : 'Ops'}
+      title="Overview"
+      intro="Open reviews and requests from employers."
+    >
       {showToast && (
-        <div className="fixed top-6 right-6 z-50 bg-purple-950/90 border border-purple-500/40 text-purple-200 px-5 py-3 rounded-2xl backdrop-blur-md shadow-2xl flex items-center gap-2 text-xs font-semibold animate-fade-in">
-          <ShieldCheck className="w-4 h-4 text-purple-400 shrink-0" />
-          <span>{showToast}</span>
+        <div
+          role="status"
+          className="fixed right-4 bottom-4 z-50 rounded-control bg-ink px-4 py-3 text-sm text-canvas shadow-lg motion-safe:animate-[pop_180ms_ease-out]"
+        >
+          {showToast}
         </div>
       )}
 
-      {/* SIDEBAR NAVIGATION */}
-      <aside className="w-64 bg-slate-950/80 border-r border-white/10 p-6 flex flex-col justify-between hidden md:flex shrink-0">
-        <div className="space-y-8">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => router.push('/')}>
-            <Image src="/logo.png" alt="CDCare Logo" width={32} height={32} className="object-contain" priority />
-            <div>
-              <span className="font-bold text-base text-white block">CDCare Ops</span>
-              <span className="text-[10px] text-purple-400 font-semibold uppercase tracking-wider">Internal Command</span>
-            </div>
-          </div>
+      <BentoGrid>
+        <BentoTile tone="accent">
+          <Stat value={loading ? '–' : candidates.length} label="open cases" />
+        </BentoTile>
+        <BentoTile>
+          <Stat value={loading ? '–' : pending} label="waiting for review" />
+        </BentoTile>
+        <BentoTile>
+          <Stat value={loading ? '–' : waiting} label="waiting on the worker" />
+        </BentoTile>
+        <BentoTile>
+          <Stat value={inquiries.length} label="employer requests" />
+        </BentoTile>
 
-          <nav className="space-y-1.5 text-xs font-medium">
-            <button
-              onClick={() => setActiveTab('triage')}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer ${
-                activeTab === 'triage'
-                  ? 'bg-purple-600/20 border border-purple-500/40 text-purple-300 font-bold'
-                  : 'text-slate-400 hover:bg-white/5 hover:text-white'
-              }`}
-            >
-              <Users className="w-4 h-4" /> Candidate Triage
-            </button>
-
-            <button
-              onClick={() => setActiveTab('healthcare_log')}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer ${
-                activeTab === 'healthcare_log'
-                  ? 'bg-purple-600/20 border border-purple-500/40 text-purple-300 font-bold'
-                  : 'text-slate-400 hover:bg-white/5 hover:text-white'
-              }`}
-            >
-              <Building2 className="w-4 h-4" /> Healthcare Contact Log
-            </button>
-
-            {/* SUPER ADMIN RESTRICTED MENU ITEM */}
-            {currentUserRole === 'Super Admin' && (
-              <button
-                onClick={() => setActiveTab('user_management')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer ${
-                  activeTab === 'user_management'
-                    ? 'bg-purple-600/20 border border-purple-500/40 text-purple-300 font-bold'
-                    : 'text-slate-400 hover:bg-white/5 hover:text-white'
-                }`}
-              >
-                <ShieldCheck className="w-4 h-4 text-purple-400" /> User Role Management
-              </button>
-            )}
-          </nav>
-        </div>
-
-        <button
-          onClick={async () => { await signOut(); router.replace('/'); }}
-          className="flex items-center gap-2 text-xs text-slate-500 hover:text-rose-400 transition-colors cursor-pointer pt-4 border-t border-white/10"
-        >
-          <LogOut className="w-4 h-4" /> Exit Console
-        </button>
-      </aside>
-
-      {/* MAIN CONTENT AREA */}
-      <main className="flex-1 p-6 md:p-10 space-y-8 overflow-y-auto relative z-10">
-
-        {/* HEADER WITH SUPER ADMIN TIER TOGGLE */}
-        <header className="p-6 rounded-3xl bg-slate-900/80 border border-white/10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 backdrop-blur-md">
-          <div>
-            <h1 className="text-2xl font-extrabold text-white flex items-center gap-2">
-              <ShieldCheck className="w-6 h-6 text-purple-400" /> Operations Command Deck
-            </h1>
-            <p className="text-xs text-slate-400 mt-1">Stage 0 Intake Triage & Stage 1 Document Verification Workspace.</p>
-          </div>
-
-          {/* ACCESS ROLE TOGGLE SWITCH */}
-          <div className="p-2 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-2 text-xs">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2">Access Tier:</span>
-            <button
-              type="button"
-              disabled
-              aria-pressed={currentUserRole === 'Super Admin'}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-                currentUserRole === 'Super Admin'
-                  ? 'bg-purple-600 text-white shadow-lg shadow-purple-600/30'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Ops Admin
-            </button>
-            <button
-              type="button"
-              disabled
-              aria-pressed={currentUserRole === 'Standard Admin'}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-                currentUserRole === 'Standard Admin'
-                  ? 'bg-slate-700 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Reviewer
-            </button>
-          </div>
-        </header>
-
-        {/* METRICS OVERVIEW STRIP */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="p-5 rounded-2xl bg-slate-900/60 border border-white/10 space-y-1">
-            <span className="text-2xl font-extrabold text-purple-400">{candidates.length}</span>
-            <p className="text-xs text-slate-400 font-medium">Open Cases</p>
-          </div>
-          <div className="p-5 rounded-2xl bg-slate-900/60 border border-white/10 space-y-1">
-            <span className="text-2xl font-extrabold text-cyan-400">
-              {candidates.filter((c) =>
-                c.status === 'submitted' || c.status === 'in_review').length}
-            </span>
-            <p className="text-xs text-slate-400 font-medium">Pending Review</p>
-          </div>
-          <div className="p-5 rounded-2xl bg-slate-900/60 border border-white/10 space-y-1">
-            <span className="text-2xl font-extrabold text-rose-400">
-              {candidates.filter((c) => c.status === 'action_required').length}
-            </span>
-            <p className="text-xs text-slate-400 font-medium">Waiting on Worker</p>
-          </div>
-          <div className="p-5 rounded-2xl bg-slate-900/60 border border-white/10 space-y-1">
-            <span className="text-2xl font-extrabold text-emerald-400">{inquiries.length}</span>
-            <p className="text-xs text-slate-400 font-medium">Healthcare Placement Inquiries</p>
-          </div>
-        </div>
-
-        {/* TAB 1: CANDIDATE VERIFICATION TRIAGE QUEUE */}
-        {activeTab === 'triage' && (
-          <section className="space-y-4">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Users className="w-5 h-5 text-purple-400" /> Candidate Verification Triage
-              </h2>
-
-              <div className="relative w-full md:w-64">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  placeholder="Filter by ID, role or country..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-slate-900/80 border border-white/10 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500"
-                />
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-slate-900/60 overflow-hidden">
-              <table className="w-full text-left text-xs text-slate-300">
-                <thead className="bg-white/5 border-b border-white/10 text-slate-400 uppercase font-semibold text-[10px]">
-                  <tr>
-                    <th className="p-4">Candidate ID</th>
-                    <th className="p-4">Review</th>
-                    <th className="p-4">Specialization</th>
-                    <th className="p-4">Target Country</th>
-                    <th className="p-4">Status</th>
-                    <th className="p-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {(loading || loadError || filteredCandidates.length === 0) && (
-                    <tr>
-                      <td colSpan={6} className="p-6 text-center text-slate-400">
-                        {loading ? 'Loading review queue...'
-                          : loadError ?? 'No open cases.'}
-                      </td>
-                    </tr>
+        <BentoTile cols={4}>
+          <div
+            role="tablist"
+            aria-label="Overview sections"
+            className="mb-6 flex w-full gap-1 overflow-x-auto rounded-control bg-neutral-soft p-1 sm:w-fit"
+          >
+            {TABS.map((t) => {
+              const on = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setActiveTab(t.id)}
+                  className={cn(
+                    'min-h-10 shrink-0 rounded-[8px] px-4 text-sm font-medium whitespace-nowrap',
+                    on
+                      ? 'bg-surface text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]'
+                      : 'text-ink-muted hover:text-ink',
                   )}
-                  {filteredCandidates.map((candidate) => (
-                    <tr key={`${candidate.stage}-${candidate.applicationId}`} className="hover:bg-white/[0.02] transition-colors">
-                      <td className="p-4 font-mono text-cyan-400 font-bold">{candidate.publicRef}</td>
-                      <td className="p-4 font-semibold text-white">
-                        {stageLabel(candidate.stage)}
-                        <span className="block text-[10px] text-slate-500 font-normal">
-                          {assigneeLabel(candidate)} • {ageLabel(candidate.reviewAgeHours)}
-                        </span>
-                      </td>
-                      <td className="p-4">{professionLabel(candidate.profession)}</td>
-                      <td className="p-4">{destinationLabel(candidate.destination)}</td>
-                      <td className="p-4">
-                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
-                          statusTone(candidate.status) === 'good'
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                            : statusTone(candidate.status) === 'bad'
-                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                            : 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30'
-                        }`}>
-                          {statusLabel(candidate.status)}
-                        </span>
-                      </td>
-                      <td className="p-4 text-right flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => setSelectedCandidate(candidate)}
-                          className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 text-xs font-semibold transition-all cursor-pointer"
-                        >
-                          Quick Review
-                        </button>
-                        <button
-                          onClick={() => router.push(`/dashboard/ops/applicants/${candidate.applicationId}`)}
-                          className="px-3.5 py-1.5 rounded-xl bg-purple-600/20 hover:bg-purple-600 text-purple-300 hover:text-white border border-purple-500/30 text-xs font-semibold transition-all cursor-pointer flex items-center gap-1"
-                        >
-                          Audit Vault <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
 
-        {/* TAB 2: HEALTHCARE PARTNER CONTACT LOG */}
-        {activeTab === 'healthcare_log' && (
-          <section className="space-y-4">
-            <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-emerald-400" /> Healthcare Partner Placement Inquiries
-              </h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Real-time log of candidate placement introductions requested by institutional employers.
-              </p>
+          {activeTab === 'triage' && (
+            <div className="flex flex-col gap-4">
+              <SearchBox
+                id="queue-search"
+                label="Search the review queue"
+                value={searchTerm}
+                onChange={setSearchTerm}
+                placeholder="Reference, profession or country"
+              />
+              <DataTable
+                caption="Review queue"
+                columns={queueColumns}
+                rows={filteredCandidates}
+                rowKey={(c) => `${c.stage}-${c.applicationId}`}
+                loading={loading}
+                error={loadError ?? undefined}
+                emptyTitle={searchTerm ? 'No matches' : 'Queue is clear'}
+              />
             </div>
+          )}
 
-            {inquiries.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-slate-900/60 border border-white/10 text-center space-y-2">
-                <Building2 className="w-8 h-8 text-slate-600 mx-auto" />
-                <p className="text-xs text-slate-400">No healthcare facility placement inquiries logged yet.</p>
-              </div>
+          {activeTab === 'healthcare_log' &&
+            (inquiries.length === 0 ? (
+              <EmptyState
+                icon={Building2}
+                title="No employer requests yet"
+                body="When an employer asks to meet a candidate, it shows here."
+              />
             ) : (
-              <div className="space-y-3">
+              <ul className="flex flex-col divide-y divide-line">
                 {inquiries.map((inq) => (
-                  <div key={inq.id} className="p-5 rounded-2xl bg-slate-900/60 border border-white/10 space-y-2">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                          {inq.candidateCode} Requested
-                        </span>
-                        <h3 className="font-bold text-sm text-white pt-1">{inq.facilityName}</h3>
-                      </div>
-                      <span className="text-[11px] text-slate-500 font-mono">
-                        {new Date(inq.date).toLocaleDateString()}
+                  <li key={inq.id} className="flex flex-col gap-2 py-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="font-display text-title">
+                        {inq.facilityName}
+                      </p>
+                      <span className="text-sm text-ink-muted tabular-nums">
+                        {new Date(inq.date).toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-300 bg-white/5 p-3 rounded-xl border border-white/5">
-                      &quot;{inq.notes}&quot;
+                    <p className="text-sm text-ink-muted">
+                      Asked about{' '}
+                      <span className="font-medium text-ink">
+                        {inq.candidateCode}
+                      </span>
                     </p>
-                  </div>
+                    <p className="rounded-control bg-neutral-soft p-3 text-sm">
+                      {inq.notes}
+                    </p>
+                  </li>
                 ))}
-              </div>
-            )}
-          </section>
-        )}
+              </ul>
+            ))}
 
-        {/* TAB 3: SUPER ADMIN USER ROLE & ACCESS CLEARANCE MANAGER */}
-        {activeTab === 'user_management' && currentUserRole === 'Super Admin' && (
-          <section className="space-y-4">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-              <div>
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-purple-400" /> User Role Assignment & Access Manager
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Assign administrative roles or grant/revoke access permissions for registered system accounts.
+          {activeTab === 'user_management' &&
+            currentUserRole === 'Super Admin' && (
+              <div className="flex flex-col gap-4">
+                <p className="flex gap-2 rounded-control bg-warn-soft p-3 text-sm text-warn">
+                  <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  Sample data. Changes here are not saved. Staff and roles
+                  move to the admin area in a later release.
                 </p>
-              </div>
-
-              <div className="relative w-full md:w-64">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  placeholder="Search user, email, or ID..."
+                <SearchBox
+                  id="user-search"
+                  label="Search accounts"
                   value={userSearchTerm}
-                  onChange={(e) => setUserSearchTerm(e.target.value)}
-                  className="w-full bg-slate-900/80 border border-white/10 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500"
+                  onChange={setUserSearchTerm}
+                  placeholder="Name, email or ID"
+                />
+                <DataTable
+                  caption="Accounts"
+                  rows={filteredUsers}
+                  rowKey={(u) => u.id}
+                  columns={[
+                    {
+                      key: 'name',
+                      header: 'Name',
+                      primary: true,
+                      cell: (u) => (
+                        <span className="flex flex-col">
+                          <span className="font-medium">{u.name}</span>
+                          <span className="text-sm font-normal text-ink-muted">
+                            {u.email}
+                          </span>
+                        </span>
+                      ),
+                    },
+                    {
+                      key: 'role',
+                      header: 'Role',
+                      cell: (u) => (
+                        <select
+                          aria-label={`Role for ${u.name}`}
+                          value={u.role}
+                          onChange={(e) =>
+                            handleRoleChange(
+                              u.id,
+                              e.target.value as SystemUser['role'],
+                            )
+                          }
+                          className="min-h-11 rounded-control border border-line-strong bg-surface px-3 text-sm"
+                        >
+                          <option value="Super Admin">Super admin</option>
+                          <option value="Standard Admin">Reviewer</option>
+                          <option value="Worker">Worker</option>
+                          <option value="Healthcare Partner">Employer</option>
+                        </select>
+                      ),
+                    },
+                    {
+                      key: 'access',
+                      header: 'Access',
+                      cell: (u) => (
+                        <StatusPill
+                          tone={u.clearance === 'Granted' ? 'ok' : 'bad'}
+                          label={u.clearance === 'Granted' ? 'Active' : 'Revoked'}
+                        />
+                      ),
+                    },
+                    {
+                      key: 'toggle',
+                      header: 'Change',
+                      cell: (u) => (
+                        <Button
+                          variant="link"
+                          className="text-sm"
+                          onClick={() => handleToggleClearance(u.id)}
+                        >
+                          {u.clearance === 'Granted' ? 'Revoke' : 'Restore'}
+                        </Button>
+                      ),
+                    },
+                  ]}
                 />
               </div>
-            </div>
+            )}
+        </BentoTile>
+      </BentoGrid>
 
-            <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-300 text-xs flex items-center gap-2">
-              <Shield className="w-4 h-4 text-purple-400 shrink-0" />
-              <span>
-                <strong>Super Admin Privilege Active:</strong> Changing a user&apos;s role will dynamically update their authorized features across the portal.
-              </span>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-slate-900/60 overflow-hidden">
-              <table className="w-full text-left text-xs text-slate-300">
-                <thead className="bg-white/5 border-b border-white/10 text-slate-400 uppercase font-semibold text-[10px]">
-                  <tr>
-                    <th className="p-4">User ID</th>
-                    <th className="p-4">Name</th>
-                    <th className="p-4">Email</th>
-                    <th className="p-4">Role Assignment</th>
-                    <th className="p-4">Access Status</th>
-                    <th className="p-4 text-right">Clearance Control</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {filteredUsers.map((user) => (
-                    <tr key={user.id} className="hover:bg-white/[0.02] transition-colors">
-                      <td className="p-4 font-mono text-slate-400 font-bold">{user.id}</td>
-                      <td className="p-4 font-semibold text-white">{user.name}</td>
-                      <td className="p-4">{user.email}</td>
-                      
-                      {/* Interactive Role Assignment Dropdown */}
-                      <td className="p-4">
-                        <select
-                          value={user.role}
-                          onChange={(e) => handleRoleChange(user.id, e.target.value as SystemUser['role'])}
-                          className="bg-[#0b1329] border border-purple-500/30 text-purple-300 font-bold text-xs rounded-xl px-3 py-1.5 focus:outline-none focus:border-purple-400 cursor-pointer"
-                        >
-                          <option value="Super Admin">Super Admin</option>
-                          <option value="Standard Admin">Standard Admin</option>
-                          <option value="Worker">Worker</option>
-                          <option value="Healthcare Partner">Healthcare Partner</option>
-                        </select>
-                      </td>
-
-                      <td className="p-4">
-                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
-                          user.clearance === 'Granted'
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                            : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                        }`}>
-                          {user.clearance}
-                        </span>
-                      </td>
-
-                      <td className="p-4 text-right">
-                        <button
-                          onClick={() => handleToggleClearance(user.id)}
-                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                            user.clearance === 'Granted'
-                              ? 'bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/30'
-                              : 'bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-white border border-emerald-500/30'
-                          }`}
-                        >
-                          {user.clearance === 'Granted' ? 'Revoke Access' : 'Grant Access'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-      </main>
-
-      {/* QUICK CANDIDATE AUDIT MODAL */}
       {selectedCandidate && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-[#0b1329] border border-white/15 rounded-3xl p-6 w-full max-w-md space-y-4 relative text-left">
-            <button
-              onClick={() => setSelectedCandidate(null)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg bg-white/5 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-purple-400 bg-purple-500/10 px-2.5 py-0.5 rounded-full border border-purple-500/20">
-                Audit Workspace
-              </span>
-              <h3 className="text-xl font-bold text-white pt-1">{selectedCandidate.publicRef}</h3>
-              <p className="text-xs text-slate-400">
-                {professionLabel(selectedCandidate.profession)} ({destinationLabel(selectedCandidate.destination)})
-              </p>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="summary-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+        >
+          <div className="w-full max-w-md rounded-card bg-surface p-6 text-ink motion-safe:animate-[pop_180ms_ease-out] sm:p-8">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-eyebrow text-ink-muted uppercase">
+                  Case summary
+                </p>
+                <h2
+                  id="summary-title"
+                  className="mt-1 font-display text-headline tabular-nums"
+                >
+                  {selectedCandidate.publicRef}
+                </h2>
+                <p className="text-sm text-ink-muted">
+                  {professionLabel(selectedCandidate.profession)} ·{' '}
+                  {destinationLabel(selectedCandidate.destination)}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setSelectedCandidate(null)}
+                className="grid size-11 shrink-0 place-items-center rounded-control text-ink-muted hover:bg-neutral-soft"
+              >
+                <X aria-hidden className="size-5" />
+              </button>
             </div>
-
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2 text-xs">
-              <p className="font-semibold text-slate-200">Case Summary:</p>
-              <ul className="space-y-1 text-slate-400 pl-2">
-                <li>• Review: <span className="text-cyan-400 font-bold">{stageLabel(selectedCandidate.stage)}</span></li>
-                <li>• Status: <span className="text-cyan-400 font-bold">{statusLabel(selectedCandidate.status)}</span></li>
-                <li>• Assignment: <span className="text-cyan-400 font-bold">{assigneeLabel(selectedCandidate)}</span></li>
-                <li>• Waiting since: <span className="text-cyan-400 font-bold">{ageLabel(selectedCandidate.reviewAgeHours)}</span></li>
-              </ul>
-            </div>
-
-            <p className="text-xs text-slate-400">
-              Decisions are made per document in the audit vault, where the
+            <dl className="mt-6 grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <dt className="text-ink-muted">Review</dt>
+                <dd className="font-medium">
+                  {stageLabel(selectedCandidate.stage)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">Status</dt>
+                <dd className="font-medium">
+                  {statusLabel(selectedCandidate.status)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">Assignment</dt>
+                <dd className="font-medium">
+                  {assigneeLabel(selectedCandidate)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">Waiting</dt>
+                <dd className="font-medium">
+                  {ageLabel(selectedCandidate.reviewAgeHours)}
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-6 text-sm text-ink-muted">
+              Decisions are made per document on the case page, where the
               exact file version is shown.
             </p>
-
-            <div className="pt-2 flex gap-3">
-              <button
-                type="button"
-                onClick={() => setSelectedCandidate(null)}
-                className="w-1/2 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold border border-white/10 cursor-pointer transition-all"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push(`/dashboard/ops/applicants/${selectedCandidate.applicationId}`)}
-                className="w-1/2 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-lg shadow-purple-600/30 cursor-pointer transition-all"
-              >
-                Open Audit Vault
-              </button>
-            </div>
+            <Button
+              block
+              className="mt-6 w-full sm:w-full"
+              onClick={() => router.push(caseHref(selectedCandidate))}
+            >
+              Open case
+            </Button>
           </div>
         </div>
       )}
-
-    </div>
+    </OpsShell>
   );
 }
