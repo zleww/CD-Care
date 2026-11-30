@@ -26,6 +26,7 @@ import {
 } from '../identity/authorize';
 import { RateLimiter } from '../identity/rate-limit';
 import { serviceClient } from '../identity/service-client';
+import { activeGrantUntil } from '../reviews/file-grants';
 import {
   denyToError,
   requireApplication,
@@ -464,6 +465,9 @@ async function requireFile(
     scanState: data.scan_state,
     // Complete records a closed item as a failed upload itself.
     itemOpen: true,
+    escalationGrant: action === 'file.read_content'
+      && !!(await activeGrantUntil(
+        client, actor, data.credentials.application_id)),
   });
   if (!d.allowed) throw denyToError(d);
   return { file: data, facts };
@@ -531,8 +535,8 @@ export async function completeUpload(
 
 // A 60 second download link. The owner signs with their own session
 // (storage read policy). Staff go through review_file_access(), which
-// checks assignment or the admin file permission and a clean scan and
-// writes the audit event; only then does the server sign with the
+// checks assignment, or for an ops admin the file permission and a live
+// case grant (OD-32), and a clean scan, and writes the audit event; only then does the server sign with the
 // service role, because staff have no storage policy of their own.
 export async function fileUrl(
   client: SupabaseClient,

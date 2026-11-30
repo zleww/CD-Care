@@ -52,6 +52,50 @@ describe('credentials review permissions', () => {
   });
 });
 
+describe('owner decisions of 2026-11-30', () => {
+  it('OD-32: admins need the permission to ask for a case grant', () => {
+    expect(authorize(actors.admin, 'files.request_access', appOfA()))
+      .toEqual({ allowed: true });
+    expect(authorize(actors.adminNoFiles, 'files.request_access',
+      appOfA())).toMatchObject({ allowed: false, status: 403 });
+    expect(authorize(actors.reviewerAssigned, 'files.request_access',
+      appOfA())).toMatchObject({ allowed: false, status: 403 });
+  });
+
+  it('OD-32: an assigned admin needs no grant for own case', () => {
+    const own = fileOfA({
+      application: appOfA({ assignedReviewerId: actors.admin.userId }),
+    });
+    expect(authorize(actors.admin, 'file.read_content', own))
+      .toEqual({ allowed: true });
+  });
+
+  it('OD-29: only ops admins reject the whole application', () => {
+    expect(authorize(actors.admin, 'credentials.reject_application',
+      appOfA())).toEqual({ allowed: true });
+    expect(authorize(actors.reviewerAssigned,
+      'credentials.reject_application', appOfA()))
+      .toMatchObject({ allowed: false, status: 403 });
+    expect(authorize(actors.admin, 'credentials.reject_application',
+      appOfA({ status: 'verified' })))
+      .toMatchObject({ allowed: false, status: 409 });
+    expect(authorize(actors.reviewerOther,
+      'credentials.reject_application', appOfA()))
+      .toMatchObject({ allowed: false, status: 404 });
+  });
+
+  it('OD-29: the owner asks for reconsideration only when rejected',
+    () => {
+      expect(authorize(actors.workerA, 'reconsideration.request',
+        appOfA({ status: 'rejected' }))).toEqual({ allowed: true });
+      expect(authorize(actors.workerA, 'reconsideration.request',
+        appOfA())).toMatchObject({ allowed: false, status: 409 });
+      expect(authorize(actors.reviewerAssigned,
+        'reconsideration.decide', appOfA()))
+        .toMatchObject({ allowed: false, status: 403 });
+    });
+});
+
 describe('decision contract', () => {
   const base = {
     expectedVersion: 2,

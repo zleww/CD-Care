@@ -538,3 +538,71 @@ describe('http: credential review routes', () => {
       });
     });
 });
+
+describe('http: escalation, rejection and reconsideration routes', () => {
+  async function postJson(path: string, body: unknown, jar?: Jar,
+    extra: Record<string, string> = {}) {
+    return fetch(APP + path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: APP,
+        ...(jar ? { Cookie: jar.header() } : {}),
+        ...extra,
+      },
+      body: JSON.stringify(body),
+      redirect: 'manual',
+    });
+  }
+  const key = () => ({ 'Idempotency-Key': `http-${randomUUID()}` });
+  const reject = {
+    expectedVersion: 1, reasonCode: 'forgery_confirmed',
+    workerReason: 'SYNTHETIC reason',
+  };
+
+  it('anonymous gets 401 on every new route', async () => {
+    expect((await postJson(`/api/applications/${APP_A}/file-access`,
+      { reason: 'SYNTHETIC escalation' })).status).toBe(401);
+    expect((await postJson(
+      `/api/applications/${APP_A}/credentials/reject`, reject,
+      undefined, key())).status).toBe(401);
+    expect((await get(`/api/applications/${APP_A}/reconsideration`))
+      .status).toBe(401);
+    expect((await postJson(`/api/reconsiderations/${randomUUID()}`
+      + '/decision', {
+      expectedVersion: 1, outcome: 'upheld', reason: 'SYNTHETIC',
+    }, undefined, key())).status).toBe(401);
+  });
+
+  it('workers and unassigned reviewers cannot reject or escalate',
+    async () => {
+      const w = await signIn(EMAILS.workerA, 'worker');
+      expect((await postJson(
+        `/api/applications/${APP_A}/credentials/reject`, reject, w.jar,
+        key())).status).toBe(403);
+      const o = await signIn(EMAILS.reviewerOther, 'ops');
+      expect((await postJson(
+        `/api/applications/${APP_A}/credentials/reject`, reject, o.jar,
+        key())).status).toBe(404);
+      expect((await postJson(`/api/applications/${APP_A}/file-access`,
+        { reason: 'SYNTHETIC escalation' }, o.jar)).status).toBe(404);
+      const d = await postJson(`/api/reconsiderations/${randomUUID()}`
+        + '/decision', {
+        expectedVersion: 1, outcome: 'upheld', reason: 'SYNTHETIC',
+      }, o.jar, key());
+      expect(d.status).toBe(404);
+    });
+
+  it('input is validated before anything is written', async () => {
+    const a = await signIn(EMAILS.admin, 'ops');
+    expect((await postJson(`/api/applications/${APP_A}/file-access`,
+      { reason: 'short' }, a.jar)).status).toBe(400);
+    expect((await postJson(
+      `/api/applications/${APP_A}/credentials/reject`,
+      { ...reject, reasonCode: 'looks_odd' }, a.jar, key())).status)
+      .toBe(400);
+    expect((await postJson(
+      `/api/applications/${APP_A}/credentials/reject`, reject, a.jar))
+      .status).toBe(400);
+  });
+});

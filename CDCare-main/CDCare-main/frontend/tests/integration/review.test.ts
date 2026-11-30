@@ -24,8 +24,15 @@ import {
   decideCredential,
   getCredentialReview,
   listCredentialsQueue,
+  rejectApplication,
+  requestFileAccess,
   startCredentialsReview,
 } from '@/server/reviews/credential-review';
+import {
+  decideReconsideration,
+  getReconsideration,
+  requestReconsideration,
+} from '@/server/reviews/reconsideration';
 import { anonClient, EMAILS, serviceClient, signedIn } from './env';
 
 // Ops credential review end to end against local Supabase: trusted
@@ -455,4 +462,160 @@ describe('credential review', () => {
       const direct = await worker.client.rpc('credentials_expire_due');
       expect(direct.error).not.toBeNull();
     });
+});
+
+// Owner decisions of 2026-11-30: OD-32 case-scoped admin file access,
+// OD-29 whole-application rejection and reconsideration.
+describe('escalation access, rejection and reconsideration', () => {
+  let worker: Session;
+  let admin: Session;
+  let rev: Session;
+  let appId: string;
+  let prcFile: string;
+  const ADMIN = '00000000-0000-4000-a000-0000000000ad';
+  const INTERNAL = 'SYNTHETIC internal: issuer said no record.';
+
+  beforeAll(async () => {
+    [worker, admin, rev] = await Promise.all([
+      newWorker(), as(EMAILS.admin), as(EMAILS.reviewerAssigned),
+    ]);
+    appId = (await createApplication(worker.client, worker.actor, {
+      profession: 'nurse', destination: 'DE', source: 'direct',
+    })).id;
+    let view = await getVault(worker.client, worker.actor, appId);
+    await scanned(await upload(worker, appId,
+      itemOf(view.items, 'ph_gov_id').requirementId));
+    await approveIntake(worker, appId);
+    view = await getVault(worker.client, worker.actor, appId);
+    for (const item of view.items) {
+      if (item.stage === 'credentials' && item.isRequired) {
+        const id = await upload(worker, appId, item.requirementId);
+        await scanned(id);
+        if (item.documentType === 'prc_license') prcFile = id;
+      }
+    }
+    view = await getVault(worker.client, worker.actor, appId);
+    const sub = await submitCredentials(worker.client, worker.actor,
+      appId, view.application.version, `c-${randomUUID()}`);
+    await assignCredentials(admin.client, admin.actor, appId, REVIEWER);
+    await startCredentialsReview(rev.client, rev.actor, appId,
+      sub.version);
+  });
+
+  it('admins cannot be assigned without the reviewer role', async () => {
+    const r = await statusOf(assignCredentials(admin.client,
+      admin.actor, appId, ADMIN));
+    expect(r).toMatchObject({ status: 400,
+      details: { reason: 'invalid_reviewer' } });
+  });
+
+  it('an admin opens files only with a case grant and a reason',
+    async () => {
+      expect((await statusOf(fileUrl(admin.client, admin.actor,
+        prcFile))).details).toMatchObject({
+        reason: 'escalation_required',
+      });
+      let view = await getCredentialReview(admin.client, admin.actor,
+        appId);
+      expect(view.fileAccessUntil).toBeNull();
+      expect(view.allowedActions).toEqual(expect.arrayContaining([
+        'request_file_access', 'reject_application',
+      ]));
+      expect(view.items.find((i) => i.documentType === 'prc_license')
+        ?.canOpenFile).toBe(false);
+
+      expect((await statusOf(requestFileAccess(rev.client, rev.actor,
+        appId, 'SYNTHETIC reviewer asking'))).status).toBe(403);
+      const grant = await requestFileAccess(admin.client, admin.actor,
+        appId, 'SYNTHETIC escalation: possible forgery');
+      expect(new Date(grant.expiresAt).getTime() - Date.now())
+        .toBeLessThanOrEqual(60 * 60_000);
+      const link = await fileUrl(admin.client, admin.actor, prcFile);
+      expect(link.expiresInSeconds).toBe(60);
+      const audit = await serviceClient().from('audit_events')
+        .select('details').eq('entity_id', prcFile)
+        .eq('action', 'file.staff_access').eq('actor_id', ADMIN);
+      expect(audit.data).toEqual([{ details: expect.objectContaining({
+        grant_id: grant.grantId }) }]);
+      view = await getCredentialReview(admin.client, admin.actor, appId);
+      expect(view.fileAccessUntil).not.toBeNull();
+      expect(view.allowedActions).not.toContain('request_file_access');
+    });
+
+  it('only an ops admin rejects the whole application', async () => {
+    const v = (await getVault(worker.client, worker.actor, appId))
+      .application.version;
+    const body = {
+      expectedVersion: v, reasonCode: 'forgery_confirmed' as const,
+      workerReason: 'SYNTHETIC: the issuer could not confirm your '
+        + 'licence.',
+      internalNote: INTERNAL,
+    };
+    expect((await statusOf(rejectApplication(rev.client, rev.actor,
+      appId, body, `r-${randomUUID()}`))).status).toBe(403);
+    const key = `r-${randomUUID()}`;
+    const first = await rejectApplication(admin.client, admin.actor,
+      appId, body, key);
+    const again = await rejectApplication(admin.client, admin.actor,
+      appId, body, key);
+    expect(again).toEqual({ ...first, replayed: true });
+    expect((await getVault(worker.client, worker.actor, appId))
+      .application.status).toBe('rejected');
+    // The grant ended with the case.
+    expect((await statusOf(fileUrl(admin.client, admin.actor,
+      prcFile))).status).toBe(403);
+  });
+
+  it('the worker sees the reason, not the note, and asks once',
+    async () => {
+      const view = await getReconsideration(worker.client, worker.actor,
+        appId);
+      expect(view.rejection).toMatchObject({
+        reasonCode: 'forgery_confirmed',
+      });
+      expect(view.canRequest).toBe(true);
+      expect(JSON.stringify(view)).not.toContain('SYNTHETIC internal');
+      expect((await statusOf(getReconsideration(rev.client, rev.actor,
+        appId))).status).toBe(404);
+
+      const key = `q-${randomUUID()}`;
+      const msg = 'SYNTHETIC: the issuer has now confirmed by letter.';
+      const first = await requestReconsideration(worker.client,
+        worker.actor, appId, msg, key);
+      expect((await requestReconsideration(worker.client, worker.actor,
+        appId, msg, key)).replayed).toBe(true);
+      expect((await statusOf(requestReconsideration(worker.client,
+        worker.actor, appId, msg, `q-${randomUUID()}`))).details)
+        .toMatchObject({ reason: 'reconsideration_exists' });
+      expect(first.replayed).toBe(false);
+    });
+
+  it('an ops admin reopens the review', async () => {
+    const view = await getReconsideration(admin.client, admin.actor,
+      appId);
+    const id = view.request!.id;
+    const body = {
+      expectedVersion: view.request!.version,
+      outcome: 'reopened' as const,
+      reason: 'SYNTHETIC: we will review the issuer letter.',
+    };
+    expect((await statusOf(decideReconsideration(rev.client, rev.actor,
+      id, body, `k-${randomUUID()}`))).status).toBe(404);
+    const out = await decideReconsideration(admin.client, admin.actor,
+      id, body, `k-${randomUUID()}`);
+    expect(out).toMatchObject({
+      status: 'reopened', applicationStatus: 'in_review',
+    });
+    const mine = await getReconsideration(worker.client, worker.actor,
+      appId);
+    expect(mine.request).toMatchObject({
+      status: 'reopened', outcomeReason: body.reason,
+    });
+    const notes = await serviceClient().from('notifications')
+      .select('template').eq('recipient_id',
+        (worker.actor as { userId: string }).userId)
+      .in('template', ['credentials.application_rejected',
+        'reconsideration.reopened']);
+    expect(notes.data).toHaveLength(2);
+  });
 });

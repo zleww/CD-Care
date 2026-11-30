@@ -104,9 +104,13 @@ describe('ops admin', () => {
     expect(authorize(actors.admin, 'audit.read')).toEqual(ALLOWED);
   });
 
-  it('needs the file permission for file content', () => {
+  it('needs the file permission and a case grant for content', () => {
+    // OD-32: no global admin file access.
     expect(authorize(actors.admin, 'file.read_content', fileOfA()))
-      .toEqual(ALLOWED);
+      .toMatchObject({ allowed: false, status: 403,
+        reason: 'escalation_required' });
+    expect(authorize(actors.admin, 'file.read_content',
+      fileOfA({ escalationGrant: true }))).toEqual(ALLOWED);
     expect(
       authorize(actors.adminNoFiles, 'file.read_content', fileOfA()),
     ).toMatchObject({ allowed: false, status: 403 });

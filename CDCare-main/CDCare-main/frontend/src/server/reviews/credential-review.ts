@@ -3,11 +3,16 @@ import type { z } from 'zod';
 import type { ReviewOutcome } from '@/lib/contracts/credentials';
 import { ID, type QueueItem } from '@/lib/contracts/intake';
 import type {
+  CaseDecisionView,
   CredentialDecision,
   CredentialDecisionResponse,
   credentialDecisionRequest,
   CredentialDecisionView,
   CredentialReviewView,
+  FileAccessResponse,
+  RejectApplicationResponse,
+  rejectApplicationRequest,
+  RejectReasonCode,
   ReviewAction,
   ReviewItem,
 } from '@/lib/contracts/review';
@@ -29,6 +34,7 @@ import {
   requireApplication,
 } from '../intake/application-access';
 import { loadWorker } from '../intake/intake-service';
+import { activeGrantUntil } from './file-grants';
 import { listReviewQueue } from './intake-queue';
 
 // Ops credential review: the assigned queue, the case view with the
@@ -88,9 +94,10 @@ type ItemRow = {
 
 type DecisionRow = {
   id: string;
-  credential_id: string;
-  credential_file_id: string;
-  decision: CredentialDecision;
+  credential_id: string | null;
+  credential_file_id: string | null;
+  decision: CredentialDecision | 'reject_application';
+  reason_code: RejectReasonCode | null;
   worker_reason: string | null;
   internal_note: string | null;
   reviewer_id: string;
@@ -136,8 +143,9 @@ async function loadDecisions(
   const { data, error } = await client
     .from('review_decisions')
     .select('id, credential_id, credential_file_id, decision, '
-      + 'worker_reason, internal_note, reviewer_id, decided_at, '
-      + 'expires_at, review_cases!inner ( application_id, case_kind )')
+      + 'reason_code, worker_reason, internal_note, reviewer_id, '
+      + 'decided_at, expires_at, '
+      + 'review_cases!inner ( application_id, case_kind )')
     .eq('review_cases.application_id', appId)
     .eq('review_cases.case_kind', 'credentials')
     .order('decided_at', { ascending: false })
@@ -182,13 +190,25 @@ async function loadVerification(
 function toDecisionView(d: DecisionRow): CredentialDecisionView {
   return {
     id: d.id,
-    decision: d.decision,
+    decision: d.decision as CredentialDecision,
     workerReason: d.worker_reason,
     internalNote: d.internal_note,
     reviewerId: d.reviewer_id,
-    fileId: d.credential_file_id,
+    fileId: d.credential_file_id ?? '',
     decidedAt: d.decided_at,
     expiresAt: d.expires_at,
+  };
+}
+
+function toCaseDecisionView(d: DecisionRow): CaseDecisionView {
+  return {
+    id: d.id,
+    decision: 'reject_application',
+    reasonCode: d.reason_code as RejectReasonCode,
+    workerReason: d.worker_reason ?? '',
+    internalNote: d.internal_note,
+    reviewerId: d.reviewer_id,
+    decidedAt: d.decided_at,
   };
 }
 
@@ -197,6 +217,7 @@ function toReviewItem(
   app: ApplicationFacts,
   row: ItemRow,
   decisions: DecisionRow[],
+  escalationGrant: boolean,
 ): ReviewItem {
   const cred = row.credentials;
   const current = cred?.credential_files
@@ -209,6 +230,7 @@ function toReviewItem(
       application: app,
       scanState: current.scan_state,
       itemOpen: false,
+      escalationGrant,
     }).allowed;
   const canDecide = !!current
     && outcome === 'pending_review'
@@ -233,7 +255,7 @@ function toReviewItem(
     canOpenFile,
     canDecide,
     decisions: decisions
-      .filter((d) => d.credential_id === cred?.id)
+      .filter((d) => !!cred && d.credential_id === cred.id)
       .map(toDecisionView),
   };
 }
@@ -247,16 +269,18 @@ export async function getCredentialReview(
   const { facts, row } = await requireApplication(
     client, actor, appId, 'review.read_internal_note',
   );
-  const [items, decisions, rc, verification, worker] = await Promise.all([
-    loadItems(client, appId),
-    loadDecisions(client, appId),
-    loadCase(client, appId),
-    loadVerification(client, appId),
-    loadWorker(client, row.worker_id),
-  ]);
+  const [items, decisions, rc, verification, worker, grantUntil] =
+    await Promise.all([
+      loadItems(client, appId),
+      loadDecisions(client, appId),
+      loadCase(client, appId),
+      loadVerification(client, appId),
+      loadWorker(client, row.worker_id),
+      activeGrantUntil(client, actor, appId),
+    ]);
 
   const reviewItems = items.map(
-    (r) => toReviewItem(actor, facts, r, decisions),
+    (r) => toReviewItem(actor, facts, r, decisions, !!grantUntil),
   );
   const actions: ReviewAction[] = [];
   if (rc && rc.status !== 'closed'
@@ -267,6 +291,16 @@ export async function getCredentialReview(
     actions.push('start_review');
   }
   if (reviewItems.some((i) => i.canDecide)) actions.push('decide');
+  if (rc && rc.status !== 'closed' && authorize(actor,
+    'credentials.reject_application', facts).allowed) {
+    actions.push('reject_application');
+  }
+  if (rc && rc.status !== 'closed' && !grantUntil
+      && facts.assignedReviewerId !== (actor.kind === 'user'
+        ? actor.userId : null)
+      && authorize(actor, 'files.request_access', facts).allowed) {
+    actions.push('request_file_access');
+  }
 
   return {
     application: {
@@ -292,6 +326,10 @@ export async function getCredentialReview(
       : null,
     worker,
     items: reviewItems,
+    caseDecisions: decisions
+      .filter((d) => d.decision === 'reject_application')
+      .map(toCaseDecisionView),
+    fileAccessUntil: grantUntil,
     allowedActions: actions,
   };
 }
@@ -383,6 +421,69 @@ export async function decideCredential(
     expiresAt: out.expires_at,
     applicationVersion: out.application_version,
     applicationStatus: out.application_status,
+    replayed: out.replayed,
+  };
+}
+
+// OD-32: an ops admin asks for time-limited access to one case's files,
+// with a reason that is stored with the grant.
+export async function requestFileAccess(
+  client: SupabaseClient,
+  actor: Actor,
+  appId: string,
+  reason: string,
+): Promise<FileAccessResponse> {
+  await requireApplication(client, actor, appId, 'files.request_access');
+  const out = unwrap<{
+    grant_id: string; case_id: string; expires_at: string;
+    replayed: boolean;
+  }>(await client.rpc('file_access_request', {
+    p_app_id: appId,
+    p_reason: reason,
+  }));
+  return {
+    grantId: out.grant_id,
+    caseId: out.case_id,
+    expiresAt: out.expires_at,
+    replayed: out.replayed,
+  };
+}
+
+// OD-29: an ops admin rejects the whole credentials application for a
+// documented reason. Replay works after the case closed, so the full
+// check runs only when the call fails, as with decisions.
+export async function rejectApplication(
+  client: SupabaseClient,
+  actor: Actor,
+  appId: string,
+  input: z.output<typeof rejectApplicationRequest>,
+  idempotencyKey: string,
+): Promise<RejectApplicationResponse> {
+  if (actor.kind === 'anonymous') {
+    throw new AppError(401, 'unauthenticated', 'Sign in again.');
+  }
+  if (!ID.safeParse(appId).success) notFound();
+  const res = await client.rpc('credentials_reject_application', {
+    p_app_id: appId,
+    p_expected_version: input.expectedVersion,
+    p_reason_code: input.reasonCode,
+    p_worker_reason: input.workerReason,
+    p_internal_note: input.internalNote ?? null,
+    p_idempotency_key: idempotencyKey,
+  });
+  if (res.error) {
+    const { facts } = await requireApplication(
+      client, actor, appId, 'application.read',
+    );
+    const d = authorize(actor, 'credentials.reject_application', facts);
+    if (!d.allowed) throw denyToError(d);
+  }
+  const out = unwrap<{
+    decision_id: string; version: number; replayed: boolean;
+  }>(res);
+  return {
+    decisionId: out.decision_id,
+    version: out.version,
     replayed: out.replayed,
   };
 }

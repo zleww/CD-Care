@@ -34,6 +34,11 @@ const MESSAGES: Record<string, string> = {
   scan_not_clean:
     'This file has not passed the security check yet.',
   document_expired: 'This document has already expired.',
+  reconsideration_closed:
+    'Reconsideration can no longer be requested for this decision.',
+  reconsideration_exists:
+    'Reconsideration was already requested for this decision.',
+  reconsideration_resolved: 'This request was already decided.',
 };
 
 // Details that are safe to return: state names, ids the caller may
@@ -67,7 +72,10 @@ export function fromDbError(err: DbError): AppError {
     case 'CD401':
       return new AppError(401, 'unauthenticated', 'Sign in again.');
     case 'CD403':
-      return new AppError(403, 'forbidden', 'Not allowed.',
+      return new AppError(403, 'forbidden',
+        reason === 'escalation_required'
+          ? 'Request access to this case before opening its files.'
+          : 'Not allowed.',
         { reason });
     case 'CD404':
       return new AppError(404, 'not_found', 'Not found.');
