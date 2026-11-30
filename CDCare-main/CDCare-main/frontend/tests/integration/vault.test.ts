@@ -7,7 +7,7 @@ import {
   getVault,
   initiateUpload,
   listFileVersions,
-  ownFileUrl,
+  fileUrl,
   submitCredentials,
 } from '@/server/credentials/vault-service';
 import { AppError } from '@/server/http/errors';
@@ -272,7 +272,7 @@ describe('vault: intake ID upload', () => {
   it('serves the owner a short signed URL and audits it', async () => {
     const [current] = await listFileVersions(worker.client,
       worker.actor, appId, idItem.requirementId);
-    const link = await ownFileUrl(worker.client, worker.actor,
+    const link = await fileUrl(worker.client, worker.actor,
       current.id);
     expect(link.expiresInSeconds).toBe(60);
     const res = await fetch(link.url);
@@ -314,7 +314,7 @@ describe('vault: intake ID upload', () => {
         }, `k-${randomUUID()}`))).status).toBe(404);
       expect((await statusOf(completeUpload(client, actor,
         current.id))).status).toBe(404);
-      expect((await statusOf(ownFileUrl(client, actor, current.id)))
+      expect((await statusOf(fileUrl(client, actor, current.id)))
         .status).toBe(404);
       // Straight to storage and the database function.
       const { data } = await serviceClient().from('credential_files')
@@ -356,7 +356,7 @@ describe('vault: quarantined file', () => {
         .update({ scan_state: 'infected' })
         .eq('id', up.started.fileId).throwOnError();
 
-      const link = await statusOf(ownFileUrl(worker.client, worker.actor,
+      const link = await statusOf(fileUrl(worker.client, worker.actor,
         up.started.fileId));
       expect(link.status).toBe(409);
       const after = await getVault(worker.client, worker.actor, appId);
@@ -502,8 +502,9 @@ describe('vault: credentials stage', () => {
         APP_A, item.requirementId, {
           fileName: 'x.pdf', mime: 'application/pdf', sizeBytes: 10,
         }, `k-${randomUUID()}`))).status).toBe(403);
-      expect((await statusOf(ownFileUrl(rev.client, rev.actor,
-        item.currentFile!.id))).status).toBe(403);
+      // Session 6: the assigned reviewer may open a clean file.
+      expect((await statusOf(fileUrl(rev.client, rev.actor,
+        item.currentFile!.id))).status).toBe(200);
     });
 });
 

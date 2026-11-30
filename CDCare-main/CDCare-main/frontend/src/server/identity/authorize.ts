@@ -66,6 +66,7 @@ export type ApplicationAction =
   | 'intake.start_review'
   | 'intake.decide'
   | 'credentials.submit'
+  | 'credentials.start_review'
   | 'credentials.decide'
   | 'review.read_internal_note';
 
@@ -212,6 +213,8 @@ function authorizeApplication(
       return reviewerInState(rel, app, 'intake', 'submitted');
     case 'intake.decide':
       return reviewerInState(rel, app, 'intake');
+    case 'credentials.start_review':
+      return reviewerInState(rel, app, 'credentials', 'submitted');
     case 'credentials.decide':
       return reviewerInState(rel, app, 'credentials');
   }

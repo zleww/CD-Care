@@ -1,8 +1,9 @@
 import { AppError } from './errors';
 
 // Maps errors from the workflow functions (supabase/migrations/
-// 20261129000100_intake_workflow.sql and
-// 20261130000100_credential_vault.sql) and Postgres constraints to
+// 20261129000100_intake_workflow.sql,
+// 20261130000100_credential_vault.sql and
+// 20261130000200_credential_review.sql) and Postgres constraints to
 // AppError. Only reason codes go to the caller, never raw DB messages.
 
 type DbError = { code?: string; message?: string; details?: string };
@@ -27,6 +28,12 @@ const MESSAGES: Record<string, string> = {
   nothing_to_submit: 'There is nothing new to submit.',
   file_not_uploaded: 'This file was not uploaded.',
   file_quarantined: 'This file was not accepted.',
+  item_not_pending: 'This document is not waiting for review.',
+  file_changed:
+    'A newer file was uploaded for this document. Reload and review it.',
+  scan_not_clean:
+    'This file has not passed the security check yet.',
+  document_expired: 'This document has already expired.',
 };
 
 // Details that are safe to return: state names, ids the caller may
@@ -39,6 +46,10 @@ function safeDetails(reason: string, details?: string) {
     case 'invalid_state':
     case 'item_closed':
       return { reason, status: details };
+    case 'item_not_pending':
+      return { reason, reviewOutcome: details };
+    case 'scan_not_clean':
+      return { reason, scanState: details };
     case 'size_not_allowed':
       return { reason, maxBytes: Number(details) };
     case 'application_exists':

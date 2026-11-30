@@ -208,7 +208,7 @@ async function loadChecklist(
   }));
 }
 
-async function loadWorker(
+export async function loadWorker(
   client: SupabaseClient,
   workerId: string,
 ): Promise<IntakeView['worker']> {

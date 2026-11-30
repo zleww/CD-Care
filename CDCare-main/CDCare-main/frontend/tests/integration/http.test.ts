@@ -447,3 +447,94 @@ describe('vault API: denials and contracts', () => {
       });
     });
 });
+
+describe('http: credential review routes', () => {
+  const PRC_REQ = async (jar: Jar) => {
+    const res = await get(`/api/applications/${APP_A}/credentials/review`,
+      jar);
+    const body = await res.json();
+    return body.items.find(
+      (i: { documentType: string }) => i.documentType === 'prc_license',
+    );
+  };
+
+  async function decide(jar: Jar | undefined, req: string, body: unknown,
+    extra: Record<string, string> = {}) {
+    return fetch(`${APP}/api/applications/${APP_A}/requirements/${req}`
+      + '/decision', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: APP,
+        ...(jar ? { Cookie: jar.header() } : {}),
+        ...extra,
+      },
+      body: JSON.stringify(body),
+      redirect: 'manual',
+    });
+  }
+
+  it('anonymous gets 401 on the queue, case view and decision',
+    async () => {
+      expect((await get('/api/ops/credentials-queue')).status).toBe(401);
+      expect((await get(`/api/applications/${APP_A}/credentials/review`))
+        .status).toBe(401);
+      expect((await decide(undefined, randomUUID(), {
+        expectedVersion: 1, fileId: randomUUID(), decision: 'verify',
+      }, { 'Idempotency-Key': `http-${randomUUID()}` })).status)
+        .toBe(401);
+    });
+
+  it('the worker gets 403 on the queue and on their own case view',
+    async () => {
+      const { jar } = await signIn(EMAILS.workerA, 'worker');
+      expect((await get('/api/ops/credentials-queue', jar)).status)
+        .toBe(403);
+      const view = await get(`/api/applications/${APP_A}/credentials/review`,
+        jar);
+      expect(view.status).toBe(403);
+      expect(await view.text()).not.toContain('internal');
+    });
+
+  it('an unassigned reviewer gets 404 on the case and decision',
+    async () => {
+      const { jar } = await signIn(EMAILS.reviewerOther, 'ops');
+      expect((await get(`/api/applications/${APP_A}/credentials/review`,
+        jar)).status).toBe(404);
+      const res = await decide(jar, randomUUID(), {
+        expectedVersion: 1, fileId: randomUUID(), decision: 'verify',
+      }, { 'Idempotency-Key': `http-${randomUUID()}` });
+      expect(res.status).toBe(404);
+    });
+
+  it('the assigned reviewer sees notes; decisions validate input',
+    async () => {
+      const { jar } = await signIn(EMAILS.reviewerAssigned, 'ops');
+      const queue = await get('/api/ops/credentials-queue', jar);
+      expect(queue.status).toBe(200);
+      const view = await get(
+        `/api/applications/${APP_A}/credentials/review`, jar);
+      expect(view.status).toBe(200);
+      expect(await view.text()).toContain('SYNTHETIC internal note');
+
+      const item = await PRC_REQ(jar);
+      const body = {
+        expectedVersion: item.credentialVersion,
+        fileId: item.currentFile.id, decision: 'reject',
+      };
+      // No key, then no reason: nothing is written.
+      expect((await decide(jar, item.requirementId, body)).status)
+        .toBe(400);
+      const noReason = await decide(jar, item.requirementId, body,
+        { 'Idempotency-Key': `http-${randomUUID()}` });
+      expect(noReason.status).toBe(400);
+      const stale = await decide(jar, item.requirementId, {
+        ...body, expectedVersion: item.credentialVersion + 5,
+        workerReason: 'SYNTHETIC reason',
+      }, { 'Idempotency-Key': `http-${randomUUID()}` });
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toMatchObject({
+        error: { details: { reason: 'version_mismatch' } },
+      });
+    });
+});
