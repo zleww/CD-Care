@@ -39,6 +39,31 @@ existing route, and the server re-checks each call.
 Browser client: `src/lib/ops-client.ts`. It sends cookies only, adds an
 `Idempotency-Key` per user action and never holds a token.
 
+## Security headers
+
+`next.config.ts` now sends `X-Frame-Options: DENY`,
+`Content-Security-Policy: frame-ancestors 'none'`, `nosniff` and
+`Referrer-Policy: strict-origin-when-cross-origin` on every route, and
+drops the `X-Powered-By` header. A full CSP (scripts and styles) is
+still a launch item.
+
+## Security and privacy review (DRAFT)
+
+`/security-review` and the security-legal-backend checklist (RA 10173)
+ran on this slice. No high or medium finding.
+
+- Roles shown in the console come from the server; hidden buttons are
+  only display, every route re-checks.
+- New routes return only the fields listed above. Worker name, birth
+  date and nationality appear only on the case page for staff the
+  server already allows (assigned reviewer, ops admin).
+- No personal data goes to browser storage; API answers are
+  `no-store`; file links open with `noopener,noreferrer`.
+- Internal notes appear only on this ops-only page (D-08 for access
+  requests).
+- Still open for launch: full CSP, consent (OD-22, OD-28), retention
+  (OD-06, OD-27), scanner (OD-08).
+
 ## Defaults in use (still open)
 
 - OD-33: case access lasts 60 minutes and any ops admin with the file
