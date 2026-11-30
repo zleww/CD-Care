@@ -6,6 +6,7 @@ export { DataTable, type Column } from './DataTable';
 export { EmptyState } from './EmptyState';
 export { Field } from './Field';
 export { Progress } from './Progress';
+export { SelectField } from './SelectField';
 export { Skeleton } from './Skeleton';
 export { Stat } from './Stat';
 export { StatusPill } from './StatusPill';

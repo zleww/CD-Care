@@ -1,25 +1,27 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { signOut } from '@/lib/auth-client';
-import { 
-  FileText, 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle,
-  Globe,
-  User,
-  ShieldAlert,
-  LogOut,
-  Bell,
-  X,
-  MessageSquare,
-  RefreshCw,
-  ChevronDown
-} from 'lucide-react';
-import { WORKER_PROFILE_SETUP, WORKER_UPLOAD_CREDENTIALS, HOME } from '@/lib/routes';
+import { ArrowRight, Bell, ChevronDown, LogOut, X } from 'lucide-react';
+import {
+  WORKER_PROFILE_SETUP,
+  WORKER_UPLOAD_CREDENTIALS,
+  HOME,
+} from '@/lib/routes';
+import {
+  BentoGrid,
+  BentoTile,
+  Button,
+  CardHeader,
+  DataTable,
+  Progress,
+  Stat,
+  StatusPill,
+  type Column,
+  type Tone,
+} from '@/components/ui';
+import { WorkerHeader } from './WorkerHeader';
 
 type RelocationCountry = 'germany' | 'uk' | 'australia' | 'usa' | 'japan' | 'middle_east';
 
@@ -87,6 +89,64 @@ const COUNTRY_REQUIREMENTS: Record<RelocationCountry, DocRequirement[]> = {
   ],
 };
 
+const STATUS: Record<
+  DocumentStatusItem['status'],
+  { tone: Tone; label: string }
+> = {
+  Verified: { tone: 'ok', label: 'Verified' },
+  'Under Review': { tone: 'info', label: 'Under review' },
+  Rejected: { tone: 'bad', label: 'Needs a new file' },
+  Missing: { tone: 'neutral', label: 'Missing' },
+};
+
+const COUNTRY_LABELS: Record<RelocationCountry, string> = {
+  germany: 'Germany',
+  uk: 'United Kingdom',
+  australia: 'Australia',
+  usa: 'United States',
+  japan: 'Japan',
+  middle_east: 'Middle East',
+};
+
+// "2026-06-28" -> "28 Jun 2026"; anything else is shown as is.
+function formatDate(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+const DOC_COLUMNS: Column<DocumentStatusItem>[] = [
+  {
+    key: 'name',
+    header: 'Document',
+    primary: true,
+    cell: (d) => (
+      <span className="flex flex-col gap-0.5">
+        <span className="font-medium text-ink">{d.name}</span>
+        <span className="text-sm font-normal text-ink-muted">
+          {d.description}
+        </span>
+      </span>
+    ),
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    cell: (d) => (
+      <StatusPill tone={STATUS[d.status].tone} label={STATUS[d.status].label} />
+    ),
+  },
+  {
+    key: 'updated',
+    header: 'Updated',
+    numeric: true,
+    cell: (d) => formatDate(d.updatedAt),
+  },
+];
+
 export default function WorkerDashboardPage() {
   const router = useRouter();
 
@@ -100,7 +160,7 @@ export default function WorkerDashboardPage() {
   const [targetCountry, setTargetCountry] = useState<RelocationCountry>('germany');
 
   // Vault mock processing database mapping dynamic document states
-  const [vaultStatuses, setVaultStatuses] = useState<Record<string, { status: DocumentStatusItem['status']; updatedAt: string; opsComment?: string }>>({
+  const [vaultStatuses] = useState<Record<string, { status: DocumentStatusItem['status']; updatedAt: string; opsComment?: string }>>({
     passport: { status: 'Verified', updatedAt: '2026-06-28' },
     prcLicense: { status: 'Rejected', updatedAt: '2026-06-30', opsComment: 'The uploaded license copy is expired. Please upload a clear scan of your renewed PRC registration sheet.' },
     b2Certificate: { status: 'Under Review', updatedAt: '2026-06-30' },
@@ -175,296 +235,233 @@ export default function WorkerDashboardPage() {
   const missingCount = documents.filter(d => d.status === 'Missing').length;
   const rejectedCount = documents.filter(d => d.status === 'Rejected').length;
   const totalCount = documents.length;
-  const overallProgress = totalCount > 0 ? Math.round((verifiedCount / totalCount) * 100) : 0;
 
-  const getStatusStyle = (status: DocumentStatusItem['status']) => {
-    switch (status) {
-      case 'Verified':
-        return {
-          badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-          icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />,
-          text: 'Verified'
-        };
-      case 'Under Review':
-        return {
-          badge: 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20',
-          icon: <Clock className="w-3.5 h-3.5 text-cyan-300" />,
-          text: 'Under Review'
-        };
-      case 'Rejected':
-        return {
-          badge: 'bg-rose-500/10 text-rose-400 border-rose-500/20 animate-pulse',
-          icon: <AlertCircle className="w-3.5 h-3.5 text-rose-400" />,
-          text: 'Rejected / Fix Needed'
-        };
-      default:
-        return {
-          badge: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-          icon: <AlertCircle className="w-3.5 h-3.5 text-amber-400" />,
-          text: 'Missing Action'
-        };
-    }
+  const firstName = workerName.split(' ')[0];
+  const country = COUNTRY_LABELS[targetCountry];
+  const toFix = documents.find((d) => d.status === 'Rejected');
+  const subtitle =
+    rejectedCount > 0
+      ? `${rejectedCount} document needs a new file.`
+      : missingCount > 0
+        ? `${missingCount} document still to upload.`
+        : 'Everything is uploaded. We will message you after review.';
+  const signOutAndLeave = async () => {
+    await signOut();
+    router.replace(HOME);
   };
 
   return (
-    <div className="flex min-h-screen bg-[#060b19] text-white relative overflow-hidden font-sans select-none">
-      
-      {/* Viewport Ambient Glow Layers */}
-      <div className="absolute inset-0 z-0 pointer-events-none">
-        <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full bg-cyan-600/10 blur-[120px] mix-blend-screen animate-pulse" style={{ animationDuration: '8s' }} />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[45vw] h-[45vw] rounded-full bg-cyan-500/10 blur-[100px] mix-blend-screen animate-pulse" style={{ animationDuration: '10s' }} />
-        
-        {/* Starfield Vector Backdrops */}
-        <div className="absolute star-particle w-1 h-1 top-[15%] left-[25%]" style={{ animationDuration: '3.5s' }} />
-        <div className="absolute star-particle w-1.5 h-1.5 top-[55%] left-[10%]" style={{ animationDuration: '4.2s' }} />
-        <div className="absolute star-particle w-2 h-2 top-[25%] right-[15%]" style={{ animationDuration: '5.0s' }} />
-      </div>
+    <div className="min-h-screen bg-canvas font-ui text-ink">
+      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-4 sm:px-8 lg:pb-14">
+        <WorkerHeader
+          actions={
+            <>
+              <div className="relative" ref={dropdownRef}>
+                <button
+                  type="button"
+                  aria-label={`Notifications, ${unreadCount} unread`}
+                  aria-expanded={showNotifications}
+                  onClick={() => setShowNotifications(!showNotifications)}
+                  className="relative grid size-11 place-items-center rounded-control text-ink hover:bg-neutral-soft focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <Bell aria-hidden className="size-5" strokeWidth={1.75} />
+                  {unreadCount > 0 && (
+                    <span className="absolute top-1.5 right-1.5 grid size-4 place-items-center rounded-full bg-accent text-[11px] font-semibold text-on-accent tabular-nums">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
 
-      {/* Main Content Layout Wrapper */}
-      <div className="relative z-10 w-full max-w-6xl mx-auto p-4 md:p-8 flex flex-col space-y-6 animate-fade-in">
-        
-        {/* Navbar Header Area */}
-        <header className="w-full flex items-center justify-between p-4 rounded-2xl glass-panel relative">
-          <div className="flex items-center space-x-3">
-            <Image src="/logo.png" alt="CDCare Logo" width={32} height={32} className="object-contain filter drop-shadow-[0_0_8px_rgba(56,189,248,0.25)]" priority />
-            <div className="flex flex-col">
-              <span className="text-white text-base font-medium tracking-wide leading-none">CDCare</span>
-              <span className="text-[10px] text-cyan-400 font-bold tracking-widest uppercase mt-1">Worker Deck</span>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-3 relative" ref={dropdownRef}>
-            <button 
-              type="button"
-              onClick={() => setShowNotifications(!showNotifications)}
-              className={`p-2 rounded-xl border transition-all duration-300 cursor-pointer relative outline-none ${
-                showNotifications 
-                  ? 'bg-cyan-950/80 border-cyan-400 text-cyan-300 shadow-[0_0_15px_rgba(34,211,238,0.2)]' 
-                  : 'bg-white/5 border-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <Bell className="w-4 h-4" />
-              {unreadCount > 0 && (
-                <div className="w-4 h-4 rounded-full bg-cyan-500 text-white text-[9px] font-black absolute -top-1.5 -right-1.5 flex items-center justify-center shadow-[0_0_10px_rgba(6,182,212,0.6)]">
-                  {unreadCount}
-                </div>
-              )}
-            </button>
-
-            {/* Opaque High-Blur Dropdown Panel Component */}
-            {showNotifications && (
-              <div className="absolute right-0 top-12 w-80 sm:w-96 rounded-2xl p-4 z-50 space-y-3 bg-[#0c1224]/98 backdrop-blur-2xl border border-white/20 shadow-[0_25px_60px_-15px_rgba(2,5,12,0.95)] animate-slide-down">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Live Activity Log</span>
-                    {unreadCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">{unreadCount} New</span>
-                    )}
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    {unreadCount > 0 && (
-                      <button type="button" onClick={markAllAsRead} className="text-[10px] text-slate-400 hover:text-cyan-400 transition-colors bg-transparent border-0 cursor-pointer p-0">Mark all read</button>
-                    )}
-                    <button type="button" onClick={() => setShowNotifications(false)} className="text-slate-500 hover:text-slate-300 bg-transparent border-0 cursor-pointer p-0">
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="h-[1px] bg-white/10 w-full" />
-
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-1 scrollbar-thin">
-                  {notifications.map((notif) => (
-                    <div 
-                      key={notif.id}
-                      onClick={() => markAsRead(notif.id)}
-                      className={`p-2.5 rounded-xl border text-left transition-all relative cursor-pointer ${
-                        notif.unread ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.07]' : 'bg-white/[0.01] border-transparent opacity-50'
-                      }`}
-                    >
-                      <h5 className={`text-xs font-semibold m-0 flex items-center gap-1.5 ${notif.unread ? 'text-slate-200' : 'text-slate-400'}`}>
-                        {notif.unread && <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0" />}
-                        {notif.title}
-                      </h5>
-                      <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5 m-0 font-normal">{notif.description}</p>
-                      <span className="text-[9px] text-slate-500 font-medium block pt-0.5">{notif.time}</span>
+                {showNotifications && (
+                  <div className="absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] origin-top-right rounded-card border border-line bg-surface p-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.25)] motion-safe:animate-[pop_180ms_ease-out]">
+                    <div className="flex items-center justify-between px-3 py-2">
+                      <p className="font-display text-title">Updates</p>
+                      <div className="flex items-center gap-1">
+                        {unreadCount > 0 && (
+                          <Button
+                            variant="link"
+                            className="text-sm"
+                            onClick={markAllAsRead}
+                          >
+                            Mark all read
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label="Close updates"
+                          onClick={() => setShowNotifications(false)}
+                          className="grid size-11 place-items-center rounded-control text-ink-muted hover:bg-neutral-soft"
+                        >
+                          <X aria-hidden className="size-4" />
+                        </button>
+                      </div>
                     </div>
-                  ))}
-                </div>
+                    <ul className="max-h-80 overflow-y-auto">
+                      {notifications.map((n) => (
+                        <li key={n.id}>
+                          <button
+                            type="button"
+                            onClick={() => markAsRead(n.id)}
+                            className="flex w-full flex-col gap-1 rounded-control px-3 py-3 text-left hover:bg-neutral-soft"
+                          >
+                            <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                              {n.unread && (
+                                <span
+                                  aria-label="Unread"
+                                  className="size-2 shrink-0 rounded-full bg-accent"
+                                />
+                              )}
+                              {n.title}
+                            </span>
+                            <span className="text-sm text-ink-muted">
+                              {n.description}
+                            </span>
+                            <span className="text-xs text-ink-muted">
+                              {n.time}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
+              <Button
+                variant="secondary"
+                aria-label="Sign out"
+                onClick={signOutAndLeave}
+              >
+                <LogOut aria-hidden className="size-4" />
+                <span className="hidden sm:inline">Sign out</span>
+              </Button>
+            </>
+          }
+        />
+
+        <section className="flex flex-col gap-2">
+          <p className="text-eyebrow text-ink-muted uppercase">
+            {country} · {workerRole}
+          </p>
+          <h1 className="font-display text-hero lg:text-[3rem]">
+            Hi, {firstName}
+          </h1>
+          <p className="max-w-xl text-base text-ink-muted">{subtitle}</p>
+        </section>
+
+        <BentoGrid>
+          <BentoTile cols={2} tone="accent">
+            <p className="text-eyebrow uppercase opacity-80">
+              Documents for {country}
+            </p>
+            <div className="mt-6 flex flex-1 flex-col justify-end gap-4">
+              <Stat
+                value={`${verifiedCount} of ${totalCount}`}
+                label={`verified · ${reviewCount} under review · ${missingCount} missing`}
+              />
+              <Progress
+                value={verifiedCount}
+                max={totalCount}
+                label="Documents verified"
+                className="bg-white/20 [&>div]:bg-on-accent"
+              />
+              <Button
+                variant="inverse"
+                block
+                className="mt-2 self-start"
+                onClick={() => router.push(WORKER_UPLOAD_CREDENTIALS)}
+              >
+                Upload documents
+              </Button>
+            </div>
+          </BentoTile>
+
+          <BentoTile tone={toFix ? 'surface' : 'muted'}>
+            <p className="text-eyebrow text-ink-muted uppercase">
+              Needs your action
+            </p>
+            {toFix ? (
+              <div className="mt-4 flex flex-1 flex-col gap-3">
+                <StatusPill tone="bad" label="Needs a new file" className="self-start" />
+                <p className="font-display text-title">{toFix.name}</p>
+                {toFix.opsComment && (
+                  <p className="text-sm text-ink-muted">{toFix.opsComment}</p>
+                )}
+                <Button
+                  variant="link"
+                  className="mt-auto self-start"
+                  onClick={() => router.push(WORKER_UPLOAD_CREDENTIALS)}
+                >
+                  Upload a new file
+                  <ArrowRight aria-hidden className="size-4" />
+                </Button>
+              </div>
+            ) : (
+              <p className="mt-4 font-display text-title">Nothing to fix</p>
             )}
+          </BentoTile>
 
-            <button type="button" onClick={async () => { await signOut(); router.replace(HOME); }} className="flex items-center space-x-2 bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 rounded-xl px-3 py-2 text-xs transition-all cursor-pointer outline-none"><LogOut className="w-3.5 h-3.5" /><span className="hidden sm:inline">Logout</span></button>
-          </div>
-        </header>
-
-        {/* Dashboard Panels Layout Structure */}
-        <main className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          
-          {/* Profile Statistics Column (Left) */}
-          <div className="lg:col-span-1 space-y-6">
-            <section className="glass-panel rounded-3xl p-6 space-y-5">
-              <div className="flex items-center space-x-4">
-                <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center font-semibold text-cyan-400"><User className="w-5 h-5" /></div>
-                <div>
-                  <h3 className="text-base font-semibold text-white tracking-wide m-0">{workerName}</h3>
-                  <p className="text-xs text-slate-400 m-0">{workerRole}</p>
-                </div>
+          <BentoTile>
+            <p className="text-eyebrow text-ink-muted uppercase">Profile</p>
+            <div className="mt-4 flex flex-1 flex-col gap-4">
+              <div>
+                <p className="font-display text-title">{workerName}</p>
+                <p className="text-sm text-ink-muted">{workerRole}</p>
               </div>
-
-              <hr className="border-white/5 m-0" />
-
-              {/* Dynamic Target Country Selection Switcher */}
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block flex items-center gap-1.5">
-                  <Globe className="w-3.5 h-3.5 text-cyan-400" />
-                  Target Country Requirement
+              <div className="flex flex-col gap-2">
+                <label
+                  htmlFor="target-country"
+                  className="text-sm font-medium"
+                >
+                  Destination
                 </label>
                 <div className="relative">
                   <select
+                    id="target-country"
                     value={targetCountry}
-                    onChange={(e) => setTargetCountry(e.target.value as RelocationCountry)}
-                    className="w-full bg-[#070d1e] text-cyan-300 font-semibold text-xs rounded-xl px-3.5 py-2.5 border border-cyan-500/30 focus:outline-none focus:border-cyan-400 cursor-pointer appearance-none pr-8"
+                    onChange={(e) =>
+                      setTargetCountry(e.target.value as RelocationCountry)
+                    }
+                    className="min-h-12 w-full appearance-none rounded-control border border-line-strong bg-surface pr-10 pl-4 text-base text-ink focus-visible:outline-2 focus-visible:outline-accent"
                   >
-                    <option value="germany">🇩🇪 Germany (B1/B2 Goethe Path)</option>
-                    <option value="uk">🇬🇧 United Kingdom (NMC / OET Path)</option>
-                    <option value="australia">🇦🇺 Australia (AHPRA / PTE Path)</option>
-                    <option value="usa">🇺🇸 United States (NCLEX / VisaScreen)</option>
-                    <option value="japan">🇯🇵 Japan (JLPT / Caregiver Path)</option>
-                    <option value="middle_east">🇦🇪 Middle East (DHA / MOH / Prometric)</option>
+                    {(
+                      Object.keys(COUNTRY_LABELS) as RelocationCountry[]
+                    ).map((c) => (
+                      <option key={c} value={c}>
+                        {COUNTRY_LABELS[c]}
+                      </option>
+                    ))}
                   </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-cyan-400 absolute right-3 top-3 pointer-events-none" />
+                  <ChevronDown
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
+                  />
                 </div>
               </div>
-
-              <button 
-                type="button" 
-                onClick={() => router.push(WORKER_PROFILE_SETUP)} 
-                className="w-full bg-white/5 hover:bg-white/10 text-slate-200 text-xs font-semibold py-2.5 rounded-xl border border-white/10 transition-all cursor-pointer text-center block outline-none"
+              <Button
+                variant="link"
+                className="mt-auto self-start"
+                onClick={() => router.push(WORKER_PROFILE_SETUP)}
               >
-                Edit Profile Metadata
-              </button>
-            </section>
-
-            <section className="glass-panel rounded-3xl p-6 space-y-4">
-              <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider m-0">Pipeline Health ({targetCountry.toUpperCase()})</h4>
-              <div className="grid grid-cols-4 gap-1.5">
-                <div className="bg-white/[0.01] border border-white/5 rounded-xl py-2.5 text-center">
-                  <span className="text-sm font-black text-emerald-400 block">{verifiedCount}</span>
-                  <span className="text-[8px] text-slate-500 block mt-0.5 uppercase">Verified</span>
-                </div>
-                <div className="bg-white/[0.01] border border-white/5 rounded-xl py-2.5 text-center">
-                  <span className="text-sm font-black text-cyan-300 block">{reviewCount}</span>
-                  <span className="text-[8px] text-slate-500 block mt-0.5 uppercase">Review</span>
-                </div>
-                <div className="bg-white/[0.01] border border-white/5 rounded-xl py-2.5 text-center">
-                  <span className="text-sm font-black text-rose-400 block">{rejectedCount}</span>
-                  <span className="text-[8px] text-slate-500 block mt-0.5 uppercase">Rejected</span>
-                </div>
-                <div className="bg-white/[0.01] border border-white/5 rounded-xl py-2.5 text-center">
-                  <span className="text-sm font-black text-amber-400 block">{missingCount}</span>
-                  <span className="text-[8px] text-slate-500 block mt-0.5 uppercase">Missing</span>
-                </div>
-              </div>
-
-              <div className="space-y-2 pt-1">
-                <div className="flex justify-between items-center text-[11px]">
-                  <span className="text-slate-400 font-medium">Verification Progress</span>
-                  <span className="text-cyan-400 font-bold">{overallProgress}%</span>
-                </div>
-                <div className="w-full bg-white/10 h-2 rounded-full overflow-hidden">
-                  <div className="bg-gradient-to-r from-cyan-500 to-blue-500 h-full transition-all duration-500" style={{ width: `${overallProgress}%` }} />
-                </div>
-              </div>
-            </section>
-          </div>
-
-          {/* Checklist Portfolio Layout Area (Right) */}
-          <div className="lg:col-span-2 space-y-6">
-            <section className="glass-panel rounded-3xl p-6 md:p-8 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div>
-                  <h3 className="text-lg font-semibold text-white tracking-tight border-l-2 border-cyan-500 pl-2.5 uppercase m-0">
-                    Section C: Required Checklist ({targetCountry.toUpperCase()})
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-1 m-0">Monitor processing timelines or click actions to resolve flagged documents.</p>
-                </div>
-                
-                <button 
-                  type="button" 
-                  onClick={() => router.push(WORKER_UPLOAD_CREDENTIALS)} 
-                  className="bg-cyan-700 hover:bg-cyan-600 text-white font-medium text-xs rounded-xl px-4 py-2.5 border-0 shadow-[0_4px_15px_rgba(14,116,144,0.2)] transition-all cursor-pointer outline-none shrink-0"
-                >
-                  Open Upload Vault
-                </button>
-              </div>
-
-              <div className="space-y-3.5 pt-2">
-                {documents.map((doc, idx) => {
-                  const styleSpec = getStatusStyle(doc.status);
-                  return (
-                    <div key={doc.id || idx} className="flex flex-col space-y-2">
-                      <div className={`bg-white/[0.01] border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5 transition-all ${
-                        doc.status === 'Rejected' ? 'border-rose-500/20 bg-rose-500/[0.02]' : 'border-white/5 hover:bg-white/[0.03]'
-                      }`}>
-                        <div className="flex items-start space-x-3.5 pr-2 max-w-[70%]">
-                          <div className={`p-2 rounded-xl mt-0.5 shrink-0 ${doc.status === 'Rejected' ? 'bg-rose-500/10 text-rose-400' : 'bg-white/5 text-cyan-400'}`}>
-                            <FileText className="w-4 h-4" />
-                          </div>
-                          <div className="space-y-0.5 truncate">
-                            <h4 className="text-xs font-medium text-slate-200 tracking-wide m-0">{doc.name}</h4>
-                            <span className="text-[10px] tracking-widest text-slate-600 font-bold block uppercase mt-0.5">{doc.code}</span>
-                            <p className="text-[11px] text-slate-500 font-normal truncate m-0 mt-0.5">{doc.description}</p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between sm:justify-end space-x-4 shrink-0 border-t sm:border-0 border-white/5 pt-2.5 sm:pt-0">
-                          <div className="text-left sm:text-right space-y-0.5">
-                            <span className="text-[9px] font-bold text-slate-600 block uppercase tracking-wider">Last Adjusted</span>
-                            <span className="text-[11px] text-slate-400 font-normal block">{doc.updatedAt}</span>
-                          </div>
-                          <div className={`px-2.5 py-1 rounded-full border flex items-center gap-1.5 text-[10px] font-bold ${styleSpec.badge}`}>
-                            {styleSpec.icon}
-                            <span>{styleSpec.text}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Dynamic Interactable Rejection Log Row */}
-                      {doc.status === 'Rejected' && doc.opsComment && (
-                        <div className="mx-2 p-3.5 rounded-xl bg-rose-950/20 border border-rose-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-left animate-slide-down">
-                          <div className="flex items-start space-x-2.5">
-                            <MessageSquare className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                            <div className="space-y-0.5">
-                              <span className="text-[10px] font-bold text-rose-400 uppercase tracking-wide block">CDCare Ops Review Comment:</span>
-                              <p className="text-[11px] text-slate-300 leading-relaxed font-normal m-0">{doc.opsComment}</p>
-                            </div>
-                          </div>
-                          <button 
-                            type="button" 
-                            onClick={() => router.push(WORKER_UPLOAD_CREDENTIALS)}
-                            className="flex items-center gap-1.5 text-[11px] font-bold text-rose-400 hover:text-rose-300 transition-colors bg-white/5 hover:bg-white/10 px-3 py-2 rounded-lg border border-rose-500/20 shrink-0 cursor-pointer outline-none"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            Re-upload File
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-4 flex items-start space-x-3">
-              <ShieldAlert className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5 animate-pulse" />
-              <p className="text-[11px] text-slate-400 leading-relaxed m-0 font-normal">
-                <span className="text-slate-200 font-semibold">Verification Notice:</span> Recruitment officers review uploaded portfolios within 48 business hours. Ensure flagged or rejected files are resolved promptly to launch candidate placement matchmaking pipelines.
-              </p>
+                Edit profile
+                <ArrowRight aria-hidden className="size-4" />
+              </Button>
             </div>
-          </div>
+          </BentoTile>
 
-        </main>
+          <BentoTile cols={4}>
+            <CardHeader
+              eyebrow="Checklist"
+              title={`Documents for ${country}`}
+              description="Reviews take up to 48 working hours after you upload."
+            />
+            <DataTable
+              caption={`Documents for ${country}`}
+              columns={DOC_COLUMNS}
+              rows={documents}
+              rowKey={(d) => d.id}
+            />
+          </BentoTile>
+        </BentoGrid>
       </div>
     </div>
   );
