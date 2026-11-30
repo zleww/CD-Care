@@ -87,3 +87,22 @@ ran on this slice. No high or medium finding.
 | `npm test` | `staff.list` is ops admin only |
 | `npm run test:integration` | `/api/ops/me` roles per user, 401/403; reviewer list admin only, reviewers only, two fields |
 | Browser run (Playwright, local) | reviewer verifies an item; admin asks for case access, downloads, rejects the application and sees the reconsideration panel; unassigned reviewer sees no cases |
+
+## Admin area (`/dashboard/admin`)
+
+Ops admins only. Same sign-in as the Ops console. The proxy treats the
+path as part of the ops portal; each page then calls
+`requireOpsAdminPage()` (`src/server/identity/page-guard.ts`), which
+renders the 404 page for anyone who is not an active ops admin, and
+each service checks the role again (`staff.list`, `audit.read`). RLS
+(`is_ops_admin`) is the backstop.
+
+| Page | Shows | Service |
+|---|---|---|
+| Overview | Counts of staff, active file grants, open reconsiderations | all three below |
+| Staff | Ops staff, roles, file-access permission, account status (read only, OD-35) | `listStaff` |
+| File access | Last 100 escalation grants: case, admin, reason, window, state | `listFileGrants` |
+| Reconsideration | Open requests, oldest first; decide on the case page | `listOpenReconsiderations` |
+
+The lists carry no documents, file links or worker messages.
+Times show in Asia/Manila.
