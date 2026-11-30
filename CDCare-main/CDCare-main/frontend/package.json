@@ -11,8 +11,11 @@
     "test:integration": "vitest run tests/integration"
   },
   "dependencies": {
+    "@gsap/react": "2.1.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
+    "gsap": "3.15.1",
+    "lenis": "1.3.29",
     "lucide-react": "^1.21.0",
     "next": "16.4.6",
     "react": "19.2.4",
