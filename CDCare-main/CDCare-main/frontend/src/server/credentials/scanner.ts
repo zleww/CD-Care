@@ -70,10 +70,27 @@ export function clamdScanner(opts: ClamdOptions): Scanner {
   };
 }
 
+// Demo stand-in: calls every file clean without looking at it. Only
+// for synthetic data; real applicant files need clamd (D-11).
+export const demoCleanScanner: Scanner = {
+  scan: async () => 'clean',
+};
+
 // Null when no scanner is set up: files then wait in 'pending' and
-// stay hidden from reviewers, which is the safe default.
+// stay hidden from reviewers, which is the safe default. A real clamd
+// always wins over the demo switch.
 export function scannerFromEnv(): Scanner | null {
   const env = serverEnv();
-  if (!env.CLAMD_HOST) return null;
-  return clamdScanner({ host: env.CLAMD_HOST, port: env.CLAMD_PORT });
+  if (env.CLAMD_HOST) {
+    return clamdScanner({ host: env.CLAMD_HOST, port: env.CLAMD_PORT });
+  }
+  if (env.DEMO_MARK_UPLOADS_CLEAN !== 'true') return null;
+  if (env.NODE_ENV === 'production'
+      && env.DEMO_ALLOW_IN_PRODUCTION !== 'true') {
+    // Refused: files stay pending and hidden, the safe default.
+    console.warn('DEMO_MARK_UPLOADS_CLEAN ignored in production '
+      + 'without DEMO_ALLOW_IN_PRODUCTION=true');
+    return null;
+  }
+  return demoCleanScanner;
 }
