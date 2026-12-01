@@ -23,6 +23,9 @@ export const IDEMPOTENCY_KEY = z.string().min(8).max(128)
 
 // Worker profile ----------------------------------------------------------
 
+export const PASSPORT_SEX = ['male', 'female'] as const;
+export type PassportSex = (typeof PASSPORT_SEX)[number];
+
 export const workerProfileRequest = z.object({
   firstName: z.string().trim().min(1).max(80),
   middleName: optionalText(80).optional(),
@@ -34,6 +37,9 @@ export const workerProfileRequest = z.object({
   phone: z.string().trim().regex(/^\+[1-9][0-9]{7,14}$/,
     'Use the international format, for example +639171234567.')
     .nullable().optional(),
+  // As printed on the passport. Own-only, RA 10173 sensitive. Leaving
+  // it out keeps the stored value; null removes it.
+  sexOnPassport: z.enum(PASSPORT_SEX).nullable().optional(),
 });
 export type WorkerProfileRequest = z.input<typeof workerProfileRequest>;
 
@@ -45,6 +51,7 @@ export type WorkerProfileView = {
   nationality: string;
   addressText: string | null;
   phone: string | null;
+  sexOnPassport: PassportSex | null;
 };
 
 // Applications ------------------------------------------------------------
@@ -188,7 +195,8 @@ export type NextAction = {
 
 export type IntakeView = {
   application: ApplicationSummary;
-  worker: Omit<WorkerProfileView, 'addressText' | 'phone'> | null;
+  worker: Omit<WorkerProfileView,
+    'addressText' | 'phone' | 'sexOnPassport'> | null;
   eligibility: EligibilityAnswers | null;
   checklist: IntakeChecklistItem[];
   // Workers get WorkerDecisionView; ops staff get StaffDecisionView.

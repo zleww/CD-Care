@@ -35,8 +35,9 @@ Never commit real keys.
 | `migrations/20261129000100_intake_workflow` | intake workflow functions (create, save draft, submit, withdraw, assign, start review, decide) |
 | `migrations/20261130000100_credential_vault` | upload initiate / complete, owner file access, credentials submit, storage insert and read policies |
 | `migrations/20261130000200_credential_review` | service-role upload complete (OD-26), scan results, staff file access, credentials assign / start review / decide, expiry rule and job |
+| `migrations/20261201000100_passport_sex` | `worker_passport_details`: sex as on passport, own row only |
 | `seed.sql` | synthetic users, orgs, 18 draft requirement sets, demo case |
-| `tests/database/` | pgTAP schema, access, intake workflow, vault and review tests |
+| `tests/database/` | pgTAP schema, access, intake workflow, vault, review and passport details tests |
 
 ## Rules for new migrations
 

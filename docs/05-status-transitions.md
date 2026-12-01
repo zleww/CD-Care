@@ -92,9 +92,9 @@ stateDiagram-v2
 - `infected`: file is quarantined, worker sees "We could not accept this
   file. Please upload a different copy." Review outcome is untouched.
 - `error` after 3 retries: ops is alerted; worker sees "Still checking".
-- Until a scanner is chosen (OD-08), files stay `pending` and reviewers
-  cannot open them in production. Local development may mark files
-  `clean` through a dev-only function that is not deployed.
+- The scanner is ClamAV (D-12, `docs/13-malware-scan-and-sex.md`).
+  While it is down or not set up, files stay `pending` and reviewers
+  cannot open them.
 - The UI shows "Uploaded" only after `complete` returns
   `upload_state = uploaded`. Anything else shows an error and a retry.
 

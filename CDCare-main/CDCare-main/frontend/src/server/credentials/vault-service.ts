@@ -32,6 +32,7 @@ import {
   requireApplication,
 } from '../intake/application-access';
 import { sha256Hex, sniffMime } from './file-check';
+import { scanAndRecord } from './scan-service';
 import {
   type FileState,
   type ItemFacts,
@@ -477,14 +478,21 @@ async function requireFile(
 async function inspectObject(
   client: SupabaseClient,
   file: OwnFileRow,
-): Promise<{ sha256: string | null; mime: string | null }> {
+): Promise<Inspected> {
+  const none = { sha256: null, mime: null, bytes: null };
   const { data, error } = await client.storage.from(BUCKET)
     .download(file.storage_path);
-  if (error || !data) return { sha256: null, mime: null };
+  if (error || !data) return none;
   const bytes = new Uint8Array(await data.arrayBuffer());
-  if (bytes.length !== file.size_bytes) return { sha256: null, mime: null };
-  return { sha256: sha256Hex(bytes), mime: sniffMime(bytes) };
+  if (bytes.length !== file.size_bytes) return none;
+  return { sha256: sha256Hex(bytes), mime: sniffMime(bytes), bytes };
 }
+
+type Inspected = {
+  sha256: string | null;
+  mime: string | null;
+  bytes: Uint8Array | null;
+};
 
 export async function completeUpload(
   client: SupabaseClient,
@@ -496,7 +504,7 @@ export async function completeUpload(
   );
   const seen = file.upload_state === 'initiated'
     ? await inspectObject(client, file)
-    : { sha256: null, mime: null };
+    : { sha256: null, mime: null, bytes: null };
 
   // Service role (OD-26): workers cannot call complete themselves, so
   // the hash and type stored are the ones this server measured. The
@@ -522,11 +530,26 @@ export async function completeUpload(
         failureReason: out.failure_reason,
       });
   }
+
+  // Scan the bytes just hashed. A scanner that is down or not set up
+  // leaves the file 'pending' for the retry job; the upload itself
+  // has gone through either way.
+  let scanState = out.scan_state;
+  if (!out.replayed && scanState === 'pending'
+      && seen.bytes && seen.sha256) {
+    try {
+      scanState = await scanAndRecord(
+        out.file_id, seen.bytes, seen.sha256,
+      ) ?? scanState;
+    } catch {
+      // Left pending; never log file contents.
+    }
+  }
   return {
     fileId: out.file_id,
     versionNo: out.version_no,
     uploadState: 'uploaded',
-    scanState: out.scan_state,
+    scanState,
     replayed: out.replayed,
   };
 }
