@@ -50,14 +50,10 @@ async function call(cookie: string | null, method: string, path: string,
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
 
-async function idOf(email: string) {
-  const { data } = await serviceClient().auth.admin.listUsers({
-    perPage: 200,
-  });
-  const user = data.users.find((u) => u.email === email);
-  if (!user) throw new Error(`no user ${email}`);
-  return user.id;
-}
+// Seeded ids (supabase/seed.sql). A listUsers page misses them once
+// repeated runs have created enough users.
+const WORKER_A = '00000000-0000-4000-a000-00000000000a';
+const WORKER_B = '00000000-0000-4000-a000-00000000000b';
 
 async function addNote(recipient: string, template: string) {
   const { data, error } = await serviceClient().from('notifications')
@@ -76,8 +72,8 @@ describe('notifications API', () => {
   let worker: string;
 
   beforeAll(async () => {
-    mine = await addNote(await idOf(EMAILS.workerB), 'intake.approved');
-    theirs = await addNote(await idOf(EMAILS.workerA),
+    mine = await addNote(WORKER_B, 'intake.approved');
+    theirs = await addNote(WORKER_A,
       'credentials.action_required');
     worker = await signIn(EMAILS.workerB, 'worker');
   });
