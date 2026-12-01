@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { WORKER_PROFILE_SETUP, LOGIN } from '@/lib/routes';
+import { LOGIN, PRIVACY, TERMS, WORKER_CONSENT } from '@/lib/routes';
 import { signUpWorker } from '@/lib/auth-client';
 import {
   Stethoscope,
@@ -94,7 +94,8 @@ export default function WorkerRegisterPage() {
   // Action after confirming email / clicking continue
   const handleProceedToProfileSetup = () => {
     setShowEmailConfirmModal(false);
-    router.push(WORKER_PROFILE_SETUP);
+    // Consent comes before any personal details (D-11).
+    router.push(WORKER_CONSENT);
   };
 
 
@@ -124,8 +125,9 @@ export default function WorkerRegisterPage() {
           <p className="text-eyebrow uppercase opacity-80">What comes next</p>
           <ol className="flex flex-col gap-3 text-sm">
             <li>1. Confirm your email.</li>
-            <li>2. Add your personal details.</li>
-            <li>3. Upload your passport, licence and certificates.</li>
+            <li>2. Agree to the privacy notice and Terms.</li>
+            <li>3. Add your personal details.</li>
+            <li>4. Upload your passport, licence and certificates.</li>
           </ol>
           <p className="mt-2 text-sm opacity-80">
             Your documents are only seen by the CD Care review team.
@@ -250,6 +252,18 @@ export default function WorkerRegisterPage() {
         <Button type="submit" block loading={loading} className="self-start">
           Create account
         </Button>
+        <p className="text-sm text-ink-muted">
+          Read our{' '}
+          <Link href={PRIVACY} className="font-medium text-accent underline-offset-4 hover:underline">
+            privacy notice
+          </Link>{' '}
+          and{' '}
+          <Link href={TERMS} className="font-medium text-accent underline-offset-4 hover:underline">
+            Terms of use
+          </Link>
+          . You will be asked to agree to them before you add any
+          personal details.
+        </p>
       </form>
 
       {showEmailConfirmModal && (
@@ -274,7 +288,7 @@ export default function WorkerRegisterPage() {
               className="mt-6 w-full sm:w-full"
               onClick={handleProceedToProfileSetup}
             >
-              Continue to profile
+              Continue
             </Button>
           </div>
         </div>

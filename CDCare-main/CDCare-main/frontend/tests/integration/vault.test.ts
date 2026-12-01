@@ -25,6 +25,7 @@ import {
   anonClient,
   APP_A,
   EMAILS,
+  createWorker,
   serviceClient,
   signedIn,
 } from './env';
@@ -64,7 +65,7 @@ async function signedInNew(email: string) {
 
 async function newWorker(tag: string): Promise<Session> {
   const email = `vault.${tag}.${randomUUID().slice(0, 8)}@example.test`;
-  const { error } = await serviceClient().auth.admin.createUser({
+  const { error } = await createWorker({
     email, password: NEW_PASSWORD, email_confirm: true,
   });
   if (error) throw new Error('could not create test user');

@@ -24,6 +24,7 @@ import {
   workerApi,
 } from '@/lib/worker-client';
 import { WorkerFlowLayout } from '../WorkerFlowLayout';
+import { useConsentGate } from '../useConsentGate';
 import { PhoneStepNav, usePhoneSteps } from '../PhoneSteps';
 import {
   DESTINATIONS,
@@ -63,6 +64,7 @@ const NOT_OPEN = 'This destination is not open for applications yet. '
 
 export default function UploadCredentialsPage() {
   const router = useRouter();
+  useConsentGate();
 
   const [loading, setLoading] = useState<boolean>(true);
   const [application, setApplication] =

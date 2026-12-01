@@ -13,6 +13,7 @@ export type ErrorCode =
   | 'wrong_portal'
   | 'organization_pending'
   | 'bad_origin'
+  | 'consent_required'
   | 'internal';
 
 export class AppError extends Error {

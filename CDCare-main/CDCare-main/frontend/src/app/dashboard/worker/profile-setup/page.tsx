@@ -19,6 +19,7 @@ import type {
 } from '@/lib/contracts/intake';
 import { currentApplication, workerApi } from '@/lib/worker-client';
 import { WorkerFlowLayout } from '../WorkerFlowLayout';
+import { useConsentGate } from '../useConsentGate';
 import { PhoneStepNav, usePhoneSteps } from '../PhoneSteps';
 import {
   PROFESSIONS,
@@ -56,6 +57,7 @@ function editable(a: ApplicationSummary | null) {
 
 export default function ProfileSetupPage() {
   const router = useRouter();
+  useConsentGate();
   const steps = usePhoneSteps(['Personal details', 'Work experience']);
 
   const [firstName, setFirstName] = useState<string>('');

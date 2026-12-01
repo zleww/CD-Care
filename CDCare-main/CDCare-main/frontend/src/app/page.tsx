@@ -16,6 +16,8 @@ import {
   HEALTHCARE_SIGNUP,
   LOGIN,
   OPS_LOGIN,
+  PRIVACY,
+  TERMS,
   WORKER_REGISTRATION,
 } from '@/lib/routes';
 import { cn } from '@/components/ui';
@@ -640,6 +642,22 @@ export default function LandingPage() {
                 )}
               >
                 Staff sign in
+              </Link>
+              <Link
+                href={PRIVACY}
+                className={cn(
+                  'rounded-control px-2 py-3 text-ink-muted hover:text-ink',
+                )}
+              >
+                Privacy notice
+              </Link>
+              <Link
+                href={TERMS}
+                className={cn(
+                  'rounded-control px-2 py-3 text-ink-muted hover:text-ink',
+                )}
+              >
+                Terms of use
               </Link>
             </nav>
           </div>

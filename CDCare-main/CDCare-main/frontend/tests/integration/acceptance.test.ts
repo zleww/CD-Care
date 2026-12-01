@@ -5,7 +5,8 @@ import {
   EMAILS,
   need,
   PASSWORD,
-  serviceClient,
+  createWorker,
+serviceClient,
 } from './env';
 
 // Session 7 acceptance run: the five criteria of assignment.md
@@ -158,7 +159,7 @@ describe('acceptance: first release (assignment section 8)', () => {
 
   beforeAll(async () => {
     email = `accept.${randomUUID().slice(0, 8)}@example.test`;
-    const { data, error } = await serviceClient().auth.admin.createUser({
+    const { data, error } = await createWorker({
       email, password: WORKER_PASSWORD, email_confirm: true,
     });
     if (error || !data.user) throw new Error('could not create worker');

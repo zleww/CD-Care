@@ -50,3 +50,37 @@ export function serviceClient() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
+
+// Accepts the current privacy notice, Terms and consent (D-11) as
+// the signed-in worker.
+export async function consentAs(
+  client: ReturnType<typeof anonClient>,
+) {
+  const { data, error } = await client.from('legal_documents')
+    .select('kind, version').eq('is_current', true);
+  if (error || !data) throw new Error('could not read legal documents');
+  const v = (k: string) => data.find((d) => d.kind === k)?.version;
+  const res = await client.rpc('consent_accept', {
+    p_privacy_notice: v('privacy_notice'),
+    p_terms: v('terms'),
+    p_processing: v('processing_consent'),
+  });
+  if (res.error) throw new Error('could not record consent');
+}
+
+// A new confirmed worker who has already consented, as most tests
+// need. Same answer shape as auth.admin.createUser.
+export async function createWorker(input: {
+  email: string; password: string; email_confirm: true;
+}) {
+  const res = await serviceClient().auth.admin.createUser(input);
+  if (res.error) return res;
+  const client = anonClient();
+  const signedIn = await client.auth.signInWithPassword({
+    email: input.email, password: input.password,
+  });
+  if (signedIn.error) throw new Error('could not sign in new worker');
+  await consentAs(client);
+  await client.auth.signOut({ scope: 'local' });
+  return res;
+}

@@ -17,7 +17,12 @@ import type {
   WorkerProfileRequest,
   WorkerProfileView,
 } from './contracts/intake';
+import type {
+  ConsentStatus,
+  consentAcceptRequest,
+} from './contracts/consent';
 import type { NotificationList } from './contracts/notifications';
+import type { z } from 'zod';
 
 // Browser side of the worker API. Session cookies are HttpOnly and sent
 // by the browser; this file never sees a session token. The server
@@ -89,6 +94,12 @@ export const workerApi = {
   submitCredentials: (id: string, expectedVersion: number, key: string) =>
     call<SubmitResponse>('POST', `${app(id)}/credentials/submit`,
       { body: { expectedVersion }, idempotencyKey: key }),
+
+  consent: () => call<ConsentStatus>('GET', '/api/worker/consent'),
+  acceptConsent: (body: z.input<typeof consentAcceptRequest>) =>
+    call<ConsentStatus>('POST', '/api/worker/consent', { body }),
+  withdrawConsent: () => call<ConsentStatus>('POST',
+    '/api/worker/consent/withdraw', { body: {} }),
 
   notifications: () => call<NotificationList>('GET', '/api/notifications'),
   markRead: (id: string) => call<{ id: string; readAt: string }>('POST',

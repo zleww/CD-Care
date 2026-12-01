@@ -53,6 +53,7 @@ export type FileFacts = {
 export type GlobalAction =
   | 'application.create'
   | 'worker_profile.write'
+  | 'consent.manage'
   | 'notification.read_own'
   | 'queue.read'
   | 'audit.read'
@@ -134,6 +135,7 @@ function authorizeGlobal(actor: Actor, action: GlobalAction): Decision {
   switch (action) {
     case 'application.create':
     case 'worker_profile.write':
+    case 'consent.manage':
       return portalOf(actor) === 'worker'
         ? ALLOW
         : deny(403, 'workers_only');
