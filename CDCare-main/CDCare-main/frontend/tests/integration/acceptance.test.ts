@@ -16,8 +16,6 @@ import {
 // API does not offer: creating the confirmed test worker, recording a
 // scan result in place of the scanner (OD-08), and counting rows to
 // prove that retries wrote nothing twice.
-// Sign-out revokes every session of that account (Supabase default
-// scope), so integration files run one at a time.
 
 const APP = need('APP_URL');
 const WORKER_PASSWORD = 'Synthetic-Pass-2026';

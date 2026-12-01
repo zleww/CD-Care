@@ -91,6 +91,9 @@ tests against local Supabase. Run and report: `npm run build`,
 
 ## Before any real applicant data (launch checklist, DRAFT)
 
+Owner gates (D-11, 2026-12-01): malware scanner live; privacy notice,
+consent text, retention rules, and Terms and agreement final.
+
 - Open decisions OD-01 to OD-06 resolved and recorded.
 - Privacy notice, consent text, retention schedule reviewed by owner
   and an adviser (RA 10173). Registration with NPC checked.
