@@ -92,6 +92,21 @@ created yet.
 4. Deploy, then put the final URL into the Supabase Site URL and
    Redirect URLs (step 4 above).
 
+### Keeping strangers out
+
+The demo URL is public, sign-up has no email check, and uploads skip
+the malware scan. Someone who finds the link could sign up and upload
+a real ID, which would be sensitive personal information under
+RA 10173 collected under DRAFT notices. So:
+
+- Share the URL only with the people in the meeting.
+- Between demos, turn sign-ups off in Supabase (Authentication, Sign
+  In / Providers, "Allow new users to sign up"). Turn it on just
+  before the live sign-up and off again after.
+- After each demo, check Authentication, Users for accounts you did
+  not create. Delete them and their files.
+- When the pitch is over, pause or delete the Supabase project.
+
 ### Catches
 
 - **Free Supabase projects pause after 7 days without activity.**
