@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { APP_A, EMAILS, need, PASSWORD } from './env';
+import {
+  APP_A, createWorker, EMAILS, need, PASSWORD,
+} from './env';
 
 // Black-box tests against a running app (`npm run build && npm start`)
 // backed by local Supabase. Covers cookies, proxy gating and the
@@ -274,6 +276,115 @@ describe('worker sign-up with email confirmation', () => {
       expect(jar.has('sb-')).toBe(true);
       expect((await get(to.pathname, jar)).status).toBe(200);
     });
+});
+
+describe('password reset (OD-20)', () => {
+  it('gives the same answer for an unknown email', async () => {
+    const res = await post('/api/auth/password-reset', {
+      email: `nobody-${randomUUID()}@example.test`, portal: 'worker',
+    });
+    expect(res.status).toBe(202);
+  });
+
+  it('refuses a new password without a reset session', async () => {
+    const res = await post('/api/auth/password',
+      { password: 'Another-Pass12' });
+    expect(res.status).toBe(401);
+  });
+
+  it('refuses a new password from a normal signed-in session',
+    async () => {
+      const email = `nr-${randomUUID().slice(0, 8)}@example.test`;
+      await createWorker({
+        email, password: 'Synthetic-Pass1', email_confirm: true,
+      });
+      const jar = new Jar();
+      await post('/api/auth/sign-in', {
+        email, password: 'Synthetic-Pass1', portal: 'worker',
+      }, { jar });
+      const res = await post('/api/auth/password',
+        { password: 'Another-Pass12' }, { jar });
+      expect(res.status).toBe(403);
+    });
+
+  it('emails a link, sets a new password, signs out every device',
+    async () => {
+      const email = `reset-${randomUUID().slice(0, 8)}@example.test`;
+      const oldPass = 'Synthetic-Pass1';
+      const newPass = 'Fresh-Synthetic2';
+      await createWorker({ email, password: oldPass, email_confirm: true });
+
+      const other = new Jar();
+      const first = await post('/api/auth/sign-in', {
+        email, password: oldPass, portal: 'worker',
+      }, { jar: other });
+      expect(first.status).toBe(200);
+
+      const jar = new Jar();
+      const res = await post('/api/auth/password-reset',
+        { email, portal: 'worker' }, { jar });
+      expect(res.status).toBe(202);
+
+      const link = await confirmationLink(email);
+      const verify = await fetch(link, { redirect: 'manual' });
+      const callback = verify.headers.get('location')!;
+      const landed = await get(
+        callback.replace(new URL(callback).origin, ''), jar);
+      const to = new URL(landed.headers.get('location')!);
+      expect(to.pathname).toBe('/reset-password');
+      expect(to.searchParams.get('portal')).toBe('worker');
+
+      const weak = await post('/api/auth/password',
+        { password: 'short' }, { jar });
+      expect(weak.status).toBe(400);
+
+      const done = await post('/api/auth/password',
+        { password: newPass }, { jar });
+      expect(done.status).toBe(204);
+
+      const old = await post('/api/auth/sign-in', {
+        email, password: oldPass, portal: 'worker',
+      });
+      expect(old.status).toBe(401);
+      const fresh = await post('/api/auth/sign-in', {
+        email, password: newPass, portal: 'worker',
+      });
+      expect(fresh.status).toBe(200);
+
+      // The device signed in before the reset is signed out.
+      const stale = await get('/dashboard/worker', other);
+      expect(stale.status).toBe(307);
+      expect(new URL(stale.headers.get('location')!, APP).pathname)
+        .toBe('/login');
+    });
+
+  it('answers the same for a quick repeat on a real account',
+    async () => {
+      const email = `rep-${randomUUID().slice(0, 8)}@example.test`;
+      await createWorker({
+        email, password: 'Synthetic-Pass1', email_confirm: true,
+      });
+      const from = ip();
+      const codes = [];
+      for (let i = 0; i < 2; i++) {
+        const res = await post('/api/auth/password-reset',
+          { email, portal: 'worker' }, { ip: from });
+        codes.push(res.status);
+      }
+      expect(codes).toEqual([202, 202]);
+    });
+
+  it('rate limits reset emails per address', async () => {
+    const addr = `rl-${randomUUID()}@example.test`;
+    const from = ip();
+    const codes = [];
+    for (let i = 0; i < 4; i++) {
+      const res = await post('/api/auth/password-reset',
+        { email: addr, portal: 'worker' }, { ip: from });
+      codes.push(res.status);
+    }
+    expect(codes).toEqual([202, 202, 202, 429]);
+  });
 });
 
 async function confirmationLink(email: string): Promise<string> {

@@ -42,6 +42,8 @@ export const AUTH_RULES = {
   // everywhere. Spread-out guessing needs CAPTCHA (Supabase setting).
   signInPerIpAccount: { limit: 10, windowMs: 5 * 60_000 },
   signUpPerIp: { limit: 5, windowMs: 60 * 60_000 },
+  resetPerIp: { limit: 10, windowMs: 60 * 60_000 },
+  resetPerIpAccount: { limit: 3, windowMs: 60 * 60_000 },
 } satisfies Record<string, RateRule>;
 
 export const authLimiter = new RateLimiter();
