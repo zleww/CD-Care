@@ -8,6 +8,11 @@ const schema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(20),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20).optional(),
+  // Malware scanner (clamd). Unset: uploads wait unscanned.
+  CLAMD_HOST: z.string().min(1).optional(),
+  CLAMD_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+  // Shared secret for the scan retry job. Unset: the job is off.
+  SCAN_JOB_SECRET: z.string().min(32).optional(),
   NODE_ENV: z.enum(['development', 'production', 'test'])
     .default('development'),
 });

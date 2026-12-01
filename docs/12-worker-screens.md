@@ -22,7 +22,8 @@ show `allowedActions`, `canUpload` and item statuses as returned.
   every 10 seconds (only when the tab is visible).
 - The ID is decided with the intake, so in the credentials stage it
   shows "Checked".
-- Removed from the prototype: gender (OD-41), partner course links
+- Removed from the prototype: gender (OD-41; added back as sex as on
+  passport, D-13), partner course links
   (OD-43), sample names, statuses and notifications, the "48 working
   hours" promise, the multi-country selection (one destination per
   application, OD-09).

@@ -4,7 +4,7 @@ Product and policy questions that must not be hard-coded as assumptions.
 Each needs an owner decision (and an adviser where noted). Record the
 answer, date and who decided, then update the affected docs.
 
-Status of this file: DRAFT, updated 2026-11-30.
+Status of this file: DRAFT, updated 2026-12-01.
 
 ## Decided
 
@@ -21,6 +21,8 @@ Status of this file: DRAFT, updated 2026-11-30.
 | D-09 | OD-32: ops admins get queue oversight; file access is case-scoped. Assigned reviewers open clean files of their own cases. An ops admin needing a file for an escalation gets explicit, time-limited access to that case with a recorded reason and an access log. Admins are assigned as reviewers only when they also hold the reviewer role. The admin file permission is off by default. Built in session 6 | 2026-11-30 | Owner (Jy) |
 | D-10 | OD-40: signing out ends only the session on the current device. Other devices stay signed in until they sign out or their session expires. | 2026-12-01 | Owner |
 | D-11 | Launch gates: no real applicant data until a malware scanner is live (OD-08), and the privacy notice, consent text, retention rules (OD-06, OD-14, OD-22, OD-28) and Terms and agreement are final. | 2026-12-01 | Owner |
+| D-12 | OD-08: the malware scanner is ClamAV (clamd) on a small server we run, so uploaded IDs never leave our setup. The app scans each upload right after its hash is checked; a retry job scans files left pending. Host and budget (about US$10 a month) are chosen with app hosting. | 2026-12-01 | Owner (Jy) |
+| D-13 | OD-41 reopened: collect "Sex (as on passport)", Male or Female, because visa and employer forms abroad ask for it. Handled as sensitive personal information under RA 10173 (adviser to confirm): stored in its own table that only the worker reads or writes, and listed in the privacy notice (OD-14). | 2026-12-01 | Owner (Jy) |
 
 ## Open
 
@@ -33,7 +35,6 @@ Status of this file: DRAFT, updated 2026-11-30.
 | OD-05 | Translation and notarisation scope for the pilot | Partner access, extra file links | `needs_translation` flag on items only; no translator access yet. |
 | OD-06 | Retention periods for applications, files, audit events, revoked accounts; deletion request procedure | RA 10173 compliance | DRAFT: application data 5 years after last activity, audit 7 years. Needs adviser. |
 | OD-07 | What do Verified Level 1 and Level 2 cover per destination? | Badge meaning shown to employers | Level 1 = all required level-1 items verified; Level 2 = all required items verified. |
-| OD-08 | Malware scanner (Supabase has none) and budget | Files must be scanned before reviewers see them | Files stay hidden from reviewers until a scanner exists. (Marked answered in the plan doc; answer not recorded in the repo yet.) |
 | OD-09 | One destination per application, or several? Vault lets a worker select many. | Checklist and review scope | One application per profession x destination; a worker may hold several applications. |
 | OD-10 | Actual document list per profession x destination (18 sets). Prototype lists are nurse-only. | Workers get the wrong checklist | Sets seeded as `draft`; owner signs off each before publishing. |
 | OD-11 | Is "Middle East" one destination or split by country (KSA, UAE, Qatar...)? | Requirements differ by country | One destination for now; data model allows splitting. |
@@ -59,6 +60,7 @@ Status of this file: DRAFT, updated 2026-11-30.
 | OD-37 | Who may read file-access grant reasons, and how long are grants kept? | The reason is free text that every ops admin sees in `/dashboard/admin/file-access`; RA 10173 retention and proportionality (OD-06) | DRAFT: all ops admins read it; the form asks admins to leave out personal details; rows are kept with the audit log until OD-06 sets retention. |
 | OD-38 | Landing page wording about privacy and checks ("stored privately", "a person checks every file", "not shared with facilities"), and the missing Terms and privacy notice links | Public claims on a page that collects government IDs must match what the system does (RA 10173 transparency) | DRAFT copy, backed by the current design (private storage, ops review, no facility file access). Owner and adviser to approve the final wording and add Terms and privacy notice pages before launch. |
 | OD-39 | Landing job feed reads posts from the browser's localStorage | Posts are not reviewed and not shared between devices | Example listings are labelled as examples. Proposed: a server endpoint that serves only reviewed job posts, wired with the employer job slice. |
-| OD-41 | Should the profile collect gender? The prototype asked for it, but nothing stores it. | RA 10173 proportionality: collect only what review needs | Not collected; the field was removed from the profile screen. Phone is stored unverified on the account (OD-02). |
 | OD-42 | Destination and profession lists on the worker screens are fixed in the frontend, and only the nurse x Germany set is published locally | Screens can offer a pathway the server refuses | The server answers 409 for an unpublished pathway and the screen says it is not open yet. Proposed: an endpoint listing published pathways. |
 | OD-43 | Partner course links on the upload screen (Goethe, NCLEX, OET and others) | The prototype showed partner names and placeholder links that no agreement backs | Removed from the wired screen. Add back only with real partners and links. |
+| OD-44 | Who else may see sex as on passport: reviewers matching it to the passport, or employers once sharing exists? | RA 10173 proportionality; employer forms need it | Worker only. Reviewers check it on the passport itself. Sharing waits for the consent flow (OD-14). |
+| OD-45 | Where the scanner and the retry job run, and how often | clamd has no login, so it must sit on a private network with the app; files wait unscanned while it is down | Same private network as the app; the retry job every 5 minutes. Decide with app hosting. |

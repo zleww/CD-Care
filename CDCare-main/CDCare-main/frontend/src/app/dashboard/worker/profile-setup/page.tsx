@@ -15,6 +15,7 @@ import {
 import type {
   ApplicationSummary,
   EligibilityAnswers,
+  PassportSex,
 } from '@/lib/contracts/intake';
 import { currentApplication, workerApi } from '@/lib/worker-client';
 import { WorkerFlowLayout } from '../WorkerFlowLayout';
@@ -32,6 +33,12 @@ const NATIONALITIES = [
   { value: 'DE', label: 'German' },
   { value: 'GB', label: 'British' },
   { value: 'AU', label: 'Australian' },
+];
+// As printed on the passport (M or F).
+const SEXES = [
+  { value: '', label: 'Choose' },
+  { value: 'female', label: 'Female' },
+  { value: 'male', label: 'Male' },
 ];
 const TITLES = PROFESSIONS.map((p) => ({ value: p.value, label: p.label }));
 type EnglishLevel = Exclude<EligibilityAnswers['englishLevel'], 'unknown'>;
@@ -56,6 +63,7 @@ export default function ProfileSetupPage() {
   const [lastName, setLastName] = useState<string>('');
   const [dateOfBirth, setDateOfBirth] = useState<string>('');
   const [nationality, setNationality] = useState<string>('PH');
+  const [sex, setSex] = useState<PassportSex | ''>('');
   const [address, setAddress] = useState<string>('');
   const [contactNumber, setContactNumber] = useState<string>('');
 
@@ -84,6 +92,7 @@ export default function ProfileSetupPage() {
           setLastName(p.lastName);
           setDateOfBirth(p.dateOfBirth);
           setNationality(p.nationality);
+          setSex(p.sexOnPassport ?? '');
           setAddress(p.addressText ?? '');
           setContactNumber(p.phone ?? '');
         }
@@ -132,6 +141,7 @@ export default function ProfileSetupPage() {
       firstName, middleName: middleName || null, lastName, dateOfBirth,
       nationality, addressText: address || null,
       phone: contactNumber.replace(/[\s()-]/g, '') || null,
+      sexOnPassport: sex || null,
     });
     if (!saved.ok) {
       setSaving(false);
@@ -210,7 +220,7 @@ export default function ProfileSetupPage() {
               onChange={(e) => setLastName(e.target.value)}
             />
           </div>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
             <DateField
               id="dob"
               label="Date of birth"
@@ -219,6 +229,14 @@ export default function ProfileSetupPage() {
               max={todayIso()}
               value={dateOfBirth}
               onChange={(e) => setDateOfBirth(e.target.value)}
+            />
+            <SelectField
+              id="sex"
+              label="Sex (as on passport)"
+              required
+              options={SEXES}
+              value={sex}
+              onChange={(e) => setSex(e.target.value as PassportSex | '')}
             />
             <SelectField
               id="nationality"

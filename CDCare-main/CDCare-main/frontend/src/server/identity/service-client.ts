@@ -9,6 +9,8 @@ import { serverEnv, serviceRoleKey } from '../env';
 //     (OD-26)
 //   - signing a staff download link after review_file_access() audited
 //     the access
+//   - the malware scan: reading pending objects and recording the
+//     verdict through scan_record_result()
 // Never pass it to code that takes request input as a query.
 
 let cached: SupabaseClient | null = null;

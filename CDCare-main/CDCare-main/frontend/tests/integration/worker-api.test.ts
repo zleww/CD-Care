@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { EMAILS, need, PASSWORD, serviceClient } from './env';
+import {
+  anonClient,
+  EMAILS,
+  need,
+  PASSWORD,
+  serviceClient,
+  signedIn,
+} from './env';
 
 // Routes added for the worker screens: own notifications and the
 // phone on the worker profile. Black box against the running app.
@@ -158,5 +165,72 @@ describe('worker profile phone', () => {
     const staff = await signIn(EMAILS.reviewerOther, 'ops');
     expect((await call(staff, 'GET', '/api/worker/profile')).status)
       .toBe(403);
+  });
+});
+
+describe('worker profile sex (as on passport)', () => {
+  const base = {
+    firstName: 'Synthetic', middleName: null, lastName: 'Sex',
+    dateOfBirth: '1990-01-01', nationality: 'PH', addressText: null,
+  };
+  let worker: string;
+  let userId: string;
+
+  beforeAll(async () => {
+    const email = `sex.${randomUUID().slice(0, 8)}@example.test`;
+    const { data, error } = await serviceClient().auth.admin.createUser({
+      email, password: NEW_PASSWORD, email_confirm: true,
+    });
+    if (error) throw new Error('could not create test user');
+    userId = data.user.id;
+    worker = await signIn(email, 'worker', NEW_PASSWORD);
+  });
+
+  it('accepts only male or female', async () => {
+    for (const sexOnPassport of ['x', 'MALE', 'other', 1]) {
+      const res = await call(worker, 'PUT', '/api/worker/profile',
+        { ...base, sexOnPassport });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it('stores, keeps and clears it', async () => {
+    const saved = await call(worker, 'PUT', '/api/worker/profile',
+      { ...base, sexOnPassport: 'female' });
+    expect(saved.status).toBe(200);
+    expect(saved.json.sexOnPassport).toBe('female');
+    const changed = await call(worker, 'PUT', '/api/worker/profile',
+      { ...base, sexOnPassport: 'male' });
+    expect(changed.json.sexOnPassport).toBe('male');
+    const kept = await call(worker, 'PUT', '/api/worker/profile', base);
+    expect(kept.json.sexOnPassport).toBe('male');
+    const read = await call(worker, 'GET', '/api/worker/profile');
+    expect(read.json.profile.sexOnPassport).toBe('male');
+    const cleared = await call(worker, 'PUT', '/api/worker/profile',
+      { ...base, sexOnPassport: null });
+    expect(cleared.json.sexOnPassport).toBeNull();
+    await call(worker, 'PUT', '/api/worker/profile',
+      { ...base, sexOnPassport: 'female' });
+  });
+
+  it('staff and other workers cannot read it', async () => {
+    const { data } = await serviceClient()
+      .from('worker_passport_details').select('sex')
+      .eq('user_id', userId).single();
+    expect(data!.sex).toBe('female');
+    for (const email of [EMAILS.admin, EMAILS.reviewerAssigned,
+      EMAILS.workerA]) {
+      const c = await signedIn(email);
+      const res = await c.from('worker_passport_details')
+        .select('user_id, sex');
+      expect(res.error).toBeNull();
+      expect(res.data).toEqual([]);
+      const write = await c.from('worker_passport_details')
+        .update({ sex: 'male' }).eq('user_id', userId).select();
+      expect(write.data ?? []).toEqual([]);
+    }
+    const anon = await anonClient().from('worker_passport_details')
+      .select('sex');
+    expect(anon.data ?? []).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  PassportSex,
   WorkerProfileView,
   workerProfileRequest,
 } from '@/lib/contracts/intake';
@@ -24,7 +25,9 @@ type Row = {
 const COLUMNS = 'first_name, middle_name, last_name, date_of_birth, '
   + 'nationality, address_text';
 
-function toView(r: Row, phone: string | null): WorkerProfileView {
+type Extra = { phone: string | null; sex: PassportSex | null };
+
+function toView(r: Row, x: Extra): WorkerProfileView {
   return {
     firstName: r.first_name,
     middleName: r.middle_name,
@@ -32,7 +35,8 @@ function toView(r: Row, phone: string | null): WorkerProfileView {
     dateOfBirth: r.date_of_birth,
     nationality: r.nationality,
     addressText: r.address_text,
-    phone,
+    phone: x.phone,
+    sexOnPassport: x.sex,
   };
 }
 
@@ -44,6 +48,40 @@ async function readPhone(client: SupabaseClient, userId: string) {
     .maybeSingle<{ phone_e164: string | null }>();
   if (error) throw new AppError(500, 'internal', 'Lookup failed.');
   return data?.phone_e164 ?? null;
+}
+
+// Sex as on the passport, in its own own-row-only table (RA 10173).
+async function readSex(client: SupabaseClient, userId: string) {
+  const { data, error } = await client
+    .from('worker_passport_details').select('sex')
+    .eq('user_id', userId)
+    .maybeSingle<{ sex: PassportSex }>();
+  if (error) throw new AppError(500, 'internal', 'Lookup failed.');
+  return data?.sex ?? null;
+}
+
+// Runs after the profile row exists (the foreign key needs it).
+async function writeSex(
+  client: SupabaseClient,
+  userId: string,
+  sex: PassportSex | null,
+): Promise<PassportSex | null> {
+  if (sex === null) {
+    const del = await client.from('worker_passport_details')
+      .delete().eq('user_id', userId);
+    if (del.error) throw dbFail(del.error);
+    return null;
+  }
+  const updated = await client.from('worker_passport_details')
+    .update({ sex }).eq('user_id', userId)
+    .select('sex').maybeSingle<{ sex: PassportSex }>();
+  if (updated.error) throw dbFail(updated.error);
+  if (updated.data) return updated.data.sex;
+  const inserted = await client.from('worker_passport_details')
+    .insert({ user_id: userId, sex })
+    .select('sex').single<{ sex: PassportSex }>();
+  if (inserted.error) throw dbFail(inserted.error);
+  return inserted.data.sex;
 }
 
 function requireWorker(actor: Actor): string {
@@ -62,7 +100,11 @@ export async function getWorkerProfile(
     .eq('user_id', userId)
     .maybeSingle<Row>();
   if (error) throw new AppError(500, 'internal', 'Lookup failed.');
-  return data ? toView(data, await readPhone(client, userId)) : null;
+  if (!data) return null;
+  const [phone, sex] = await Promise.all([
+    readPhone(client, userId), readSex(client, userId),
+  ]);
+  return toView(data, { phone, sex });
 }
 
 export async function saveWorkerProfile(
@@ -102,14 +144,21 @@ export async function saveWorkerProfile(
     .select(COLUMNS)
     .maybeSingle<Row>();
   if (updated.error) throw dbFail(updated.error);
-  if (updated.data) return toView(updated.data, phone);
+  let saved = updated.data;
+  if (!saved) {
+    const inserted = await client
+      .from('worker_profiles').insert({ user_id: userId, ...fields })
+      .select(COLUMNS)
+      .single<Row>();
+    if (inserted.error) throw dbFail(inserted.error);
+    saved = inserted.data;
+  }
 
-  const inserted = await client
-    .from('worker_profiles').insert({ user_id: userId, ...fields })
-    .select(COLUMNS)
-    .single<Row>();
-  if (inserted.error) throw dbFail(inserted.error);
-  return toView(inserted.data, phone);
+  // Leaving it out keeps the stored value; null removes it.
+  const sex = input.sexOnPassport === undefined
+    ? await readSex(client, userId)
+    : await writeSex(client, userId, input.sexOnPassport);
+  return toView(saved, { phone, sex });
 }
 
 function dbFail(err: { code?: string }): AppError {
