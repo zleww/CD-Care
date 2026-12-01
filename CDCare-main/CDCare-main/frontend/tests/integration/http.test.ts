@@ -358,6 +358,22 @@ describe('password reset (OD-20)', () => {
         .toBe('/login');
     });
 
+  it('answers the same for a quick repeat on a real account',
+    async () => {
+      const email = `rep-${randomUUID().slice(0, 8)}@example.test`;
+      await createWorker({
+        email, password: 'Synthetic-Pass1', email_confirm: true,
+      });
+      const from = ip();
+      const codes = [];
+      for (let i = 0; i < 2; i++) {
+        const res = await post('/api/auth/password-reset',
+          { email, portal: 'worker' }, { ip: from });
+        codes.push(res.status);
+      }
+      expect(codes).toEqual([202, 202]);
+    });
+
   it('rate limits reset emails per address', async () => {
     const addr = `rl-${randomUUID()}@example.test`;
     const from = ip();

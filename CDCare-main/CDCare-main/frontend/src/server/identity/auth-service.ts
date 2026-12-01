@@ -83,20 +83,18 @@ export async function signOut(client: SupabaseClient): Promise<void> {
   await client.auth.signOut({ scope: 'local' });
 }
 
-// Sends a reset link if the account exists. Every outcome except a
-// rate limit looks the same, so the form cannot reveal accounts.
+// Sends a reset link if the account exists. Errors are ignored on
+// purpose: Supabase's per-email resend limit only fires for real
+// accounts, so passing its 429 on would reveal who has one. The app's
+// own limits (same for every email) are the visible rate limit.
 export async function requestPasswordReset(
   client: SupabaseClient,
   email: string,
   callbackUrl: string,
 ): Promise<void> {
-  const { error } = await client.auth.resetPasswordForEmail(email, {
+  await client.auth.resetPasswordForEmail(email, {
     redirectTo: callbackUrl,
   });
-  if (error?.status === 429) {
-    throw new AppError(429, 'rate_limited',
-      'Too many reset emails. Try again later.');
-  }
 }
 
 // Sets a new password for the session the reset link opened, then

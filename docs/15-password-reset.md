@@ -9,7 +9,9 @@ All three sign-in pages (worker, Ops, employer) link to
    check, Zod, rate limits (10 per IP and 3 per IP + email, per hour,
    on top of Supabase's own). Calls `resetPasswordForEmail` with
    `/auth/callback?next=/reset-password?portal=<portal>`. Always
-   `202`, so the form never reveals whether an account exists.
+   `202`, so the form never reveals whether an account exists. Supabase
+   errors (including its per-email 429, which only real accounts hit)
+   are ignored for the same reason.
 2. The email link goes through the existing `/auth/callback`, which
    exchanges the code for a session cookie and opens
    `/reset-password`.
