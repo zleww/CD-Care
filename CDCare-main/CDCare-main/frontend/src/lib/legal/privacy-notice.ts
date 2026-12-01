@@ -248,8 +248,8 @@ export const PRIVACY_NOTICE: LegalText = {
         {
           kind: 'p',
           text: 'If a breach puts your information at risk, we will '
-            + 'notify you and the National Privacy Commission as the '
-            + 'law requires.',
+            + 'notify the National Privacy Commission and you within '
+            + '72 hours of learning of it, as the law requires.',
         },
       ],
     },
