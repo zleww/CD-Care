@@ -26,9 +26,13 @@ export const PRIVACY_NOTICE: LegalText = {
             + 'controller.',
         },
         {
+          kind: 'p',
+          text: 'Controller: CDCare, United States.',
+        },
+        {
           kind: 'todo',
-          text: 'Registered business name, address and NPC '
-            + 'registration number of the controller.',
+          text: 'Full business address and NPC registration number of '
+            + 'the controller.',
         },
         {
           kind: 'todo',
@@ -219,9 +223,12 @@ export const PRIVACY_NOTICE: LegalText = {
             + 'requires it or a legal claim is pending.',
         },
         {
-          kind: 'todo',
-          text: 'Periods are proposals (OD-06). Owner and adviser to '
-            + 'confirm each one and the deletion procedure.',
+          kind: 'p',
+          text: 'When a period ends, a scheduled job deletes the records, '
+            + 'or our Data Protection Officer reviews them and then '
+            + 'deletes or anonymises them. A request to erase your '
+            + 'information is handled by the Data Protection Officer '
+            + 'the same way, except for records we must keep by law.',
         },
       ],
     },

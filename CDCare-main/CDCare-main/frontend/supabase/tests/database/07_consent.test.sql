@@ -41,11 +41,13 @@ select throws_ok($$
 select is((select count(*)::int from public.consent_records
   where withdrawn_at is null), 0, 'stale accept wrote nothing');
 select lives_ok($$
-  select public.consent_accept('2026-12-01-draft', '2026-12-01-draft',
-    '2026-12-01-draft')$$, 'accept current versions');
+  select public.consent_accept('2026-12-01.2-draft',
+    '2026-12-01.2-draft', '2026-12-01-draft')$$,
+  'accept current versions');
 select lives_ok($$
-  select public.consent_accept('2026-12-01-draft', '2026-12-01-draft',
-    '2026-12-01-draft')$$, 'accepting twice is a no-op');
+  select public.consent_accept('2026-12-01.2-draft',
+    '2026-12-01.2-draft', '2026-12-01-draft')$$,
+  'accepting twice is a no-op');
 select is((select count(*)::int from public.consent_records), 6,
   'history kept: 3 withdrawn plus 3 live');
 select lives_ok($$update public.worker_profiles
@@ -75,7 +77,7 @@ select ok(not private.has_current_consent(
   '00000000-0000-4000-a000-00000000000a'), 'new Terms need consent');
 
 set local role anon;
-select is((select count(*)::int from public.legal_documents), 4,
+select is((select count(*)::int from public.legal_documents), 6,
   'anon reads document versions');
 select throws_ok($$select public.retention_report()$$, '42501', null,
   'anon cannot run the retention report');
