@@ -15,8 +15,8 @@ export const LEGAL_KINDS = [
 export type LegalKind = (typeof LEGAL_KINDS)[number];
 
 export const LEGAL_VERSIONS: Record<LegalKind, string> = {
-  privacy_notice: '2026-12-01-draft',
-  terms: '2026-12-01-draft',
+  privacy_notice: '2026-12-01.2-draft',
+  terms: '2026-12-01.2-draft',
   processing_consent: '2026-12-01-draft',
 };
 

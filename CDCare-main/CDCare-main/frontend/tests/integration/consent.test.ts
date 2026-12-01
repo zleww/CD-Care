@@ -77,7 +77,7 @@ describe('legal documents and retention match the code', () => {
         r.dataClass, r.keepFor, r.action,
       ]));
     for (const r of rows) {
-      expect(r.status).toBe('draft');
+      expect(r.status).toBe('approved');
       expect(Number(r.due)).toBeGreaterThanOrEqual(0);
     }
   });

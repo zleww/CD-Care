@@ -45,13 +45,18 @@ worker without consent from the profile and documents screens to the
 consent screen and back. Existing `worker_profiles.consent_version`
 and `consented_at` are no longer used (OD-48).
 
-## Retention (OD-06)
+## Retention (D-14, D-15)
 
 Periods are rows in `private.retention_rules`, mirrored in
 `src/lib/legal/retention.ts` for the privacy notice; a test checks
 they match. `retention_report()` (service role only) counts records
-past their period. Nothing is deleted automatically: the purge job and
-deletion procedure wait for approved periods (OD-46).
+past their period. The owner approved the periods (D-14) and the
+deletion method (D-15) on 2026-12-01. Nothing is deleted
+automatically yet: the purge job is still to be built, before launch.
+
+The controller is named as CDCare, United States (D-16). Changing
+the wording made new versions (`2026-12-01.2-draft`) of the privacy
+notice and Terms, so workers accept them again.
 
 | Data | Period | From | Then |
 |---|---|---|---|

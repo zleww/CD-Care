@@ -22,9 +22,12 @@ export const TERMS: LegalText = {
             + 'information and is part of this agreement.',
         },
         {
+          kind: 'p',
+          text: 'You contract with CDCare, United States.',
+        },
+        {
           kind: 'todo',
-          text: 'Legal entity name and address of the party you '
-            + 'contract with.',
+          text: 'Full business address of CDCare.',
         },
       ],
     },
