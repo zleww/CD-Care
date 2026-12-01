@@ -13,6 +13,11 @@ const schema = z.object({
   CLAMD_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
   // Shared secret for the scan retry job. Unset: the job is off.
   SCAN_JOB_SECRET: z.string().min(32).optional(),
+  // Demo only: with no clamd set up, mark every upload clean so Ops
+  // can open files. Synthetic data only. In production it also needs
+  // DEMO_ALLOW_IN_PRODUCTION; without it the switch is ignored.
+  DEMO_MARK_UPLOADS_CLEAN: z.enum(['true', 'false']).default('false'),
+  DEMO_ALLOW_IN_PRODUCTION: z.enum(['true', 'false']).default('false'),
   NODE_ENV: z.enum(['development', 'production', 'test'])
     .default('development'),
 });
