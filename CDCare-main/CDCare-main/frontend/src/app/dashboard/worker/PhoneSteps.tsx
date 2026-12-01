@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Button, Progress, cn } from '@/components/ui';
 
 // Splits a long form into parts on phones only (under 640px), with a
@@ -91,10 +91,12 @@ export function PhoneStepNav({
       >
         Back
       </Button>
+      {/* Distinct keys: reusing the Next button's element for a
+          submit button would submit the form on the Next click. */}
       {steps.isLast ? (
-        finish
+        <Fragment key="finish">{finish}</Fragment>
       ) : (
-        <Button block onClick={steps.next}>
+        <Button key="next" block onClick={steps.next}>
           Next
         </Button>
       )}

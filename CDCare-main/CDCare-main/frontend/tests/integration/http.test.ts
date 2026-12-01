@@ -163,6 +163,18 @@ describe('sessions and cookies', () => {
     });
     expect(res.status).toBe(401);
   });
+
+  it('sign-out ends only this device (D-10)', async () => {
+    const phone = (await signIn(EMAILS.workerB, 'worker')).jar;
+    const laptop = (await signIn(EMAILS.workerB, 'worker')).jar;
+    const stale = phone.header();
+    expect((await post('/api/auth/sign-out', {}, { jar: phone }))
+      .status).toBe(204);
+    const gone = await fetch(`${APP}/api/applications`,
+      { headers: { Cookie: stale } });
+    expect(gone.status).toBe(401);
+    expect((await get('/api/applications', laptop)).status).toBe(200);
+  });
 });
 
 describe('proxy gating', () => {

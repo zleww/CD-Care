@@ -35,18 +35,18 @@ Run in `CDCare-main/CDCare-main/frontend` with local Supabase
 | `npm run lint` | 0 errors, 3 warnings (existing) |
 | `npx tsc --noEmit` | ok |
 | `npm test` | 157 passed |
-| `npm run test:integration` | 145 passed (14 new), three runs in a row |
+| `npm run test:integration` | 146 passed (15 new), three runs in a row |
 | `npx supabase test db` | 132 passed |
 | `npm audit` | 0 vulnerabilities |
 
 ## Found during the run
 
-- **Sign-out ends every session of the account.** The sign-out route
-  uses the Supabase default scope, so signing out in one place signs
-  the account out everywhere. Running the new test next to the older
-  ones made shared seeded accounts lose their sessions mid-test.
-  `npm run test:integration` now runs files one at a time. The product
-  question is OD-40.
+- **Sign-out ended every session of the account.** The sign-out route
+  used the Supabase default scope. Running the new test next to the
+  older ones made shared seeded accounts lose their sessions mid-test.
+  The owner decided this device only (D-10, 2026-12-01); sign-out now
+  uses the local scope, with a test that another device stays signed
+  in.
 - **The criteria pass at the API, not yet in the worker screens.**
   The Ops screens use the API (PR 9). The worker dashboard,
   registration and upload screens still use sample data and keep files

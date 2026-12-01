@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { WORKER_REGISTRATION, WORKER_UPLOAD_CREDENTIALS } from '@/lib/routes';
 import { Minus, Plus } from 'lucide-react';
@@ -12,68 +12,153 @@ import {
   cn,
   todayIso,
 } from '@/components/ui';
+import type {
+  ApplicationSummary,
+  EligibilityAnswers,
+} from '@/lib/contracts/intake';
+import { currentApplication, workerApi } from '@/lib/worker-client';
 import { WorkerFlowLayout } from '../WorkerFlowLayout';
 import { PhoneStepNav, usePhoneSteps } from '../PhoneSteps';
+import {
+  PROFESSIONS,
+  readChosenProfession,
+  readWorkDraft,
+  saveWorkDraft,
+} from '../worker-data';
 
-const GENDERS = [
-  { value: 'female', label: 'Female' },
-  { value: 'male', label: 'Male' },
-  { value: 'other', label: 'Other' },
-];
+// Stored as ISO country codes.
 const NATIONALITIES = [
-  { value: 'filipino', label: 'Filipino' },
-  { value: 'german', label: 'German' },
-  { value: 'british', label: 'British' },
-  { value: 'australian', label: 'Australian' },
+  { value: 'PH', label: 'Filipino' },
+  { value: 'DE', label: 'German' },
+  { value: 'GB', label: 'British' },
+  { value: 'AU', label: 'Australian' },
 ];
-const TITLES = [
-  { value: 'nurse', label: 'Registered nurse (BSN)' },
-  { value: 'caregiver', label: 'Caregiver' },
-  { value: 'allied', label: 'Student or allied health' },
-];
-const LEVELS: EnglishProficiency[] = ['A1-A2', 'B1-B2', 'C1-C2', 'Native'];
+const TITLES = PROFESSIONS.map((p) => ({ value: p.value, label: p.label }));
+type EnglishLevel = Exclude<EligibilityAnswers['englishLevel'], 'unknown'>;
+const LEVELS: EnglishLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h2 className="font-display text-title">{children}</h2>;
 }
 
-type EnglishProficiency = 'A1-A2' | 'B1-B2' | 'C1-C2' | 'Native';
+// Answers can change only while intake is open for editing.
+function editable(a: ApplicationSummary | null) {
+  return !!a && a.stage === 'intake'
+    && (a.status === 'draft' || a.status === 'action_required');
+}
 
 export default function ProfileSetupPage() {
   const router = useRouter();
   const steps = usePhoneSteps(['Personal details', 'Work experience']);
 
-  // Client-side tracking state variables matching the required form controls
   const [firstName, setFirstName] = useState<string>('');
   const [middleName, setMiddleName] = useState<string>('');
   const [lastName, setLastName] = useState<string>('');
   const [dateOfBirth, setDateOfBirth] = useState<string>('');
-  const [gender, setGender] = useState<string>('female');
-  const [nationality, setNationality] = useState<string>('filipino');
+  const [nationality, setNationality] = useState<string>('PH');
   const [address, setAddress] = useState<string>('');
   const [contactNumber, setContactNumber] = useState<string>('');
 
-  // Professional Metadata State (Target Relocation removed - managed in Vault)
   const [professionalTitle, setProfessionalTitle] = useState<string>('nurse');
-  const [yearsOfExperience, setYearsOfExperience] = useState<number>(3);
+  const [yearsOfExperience, setYearsOfExperience] = useState<number>(0);
   const [currentEmployer, setCurrentEmployer] = useState<string>('');
-  const [englishLevel, setEnglishLevel] = useState<EnglishProficiency>('B1-B2');
+  const [englishLevel, setEnglishLevel] = useState<EnglishLevel>('B1');
 
-  // Bounded numeric stepper controls for years of experience
+  const [application, setApplication] =
+    useState<ApplicationSummary | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [error, setError] = useState<string>('');
+
+  // Fill the form from the server: profile, then the live
+  // application's answers, else what this tab typed earlier.
+  useEffect(() => {
+    let live = true;
+    Promise.all([workerApi.profile(), workerApi.applications()])
+      .then(async ([profile, apps]) => {
+        if (!live) return;
+        if (profile.ok && profile.data.profile) {
+          const p = profile.data.profile;
+          setFirstName(p.firstName);
+          setMiddleName(p.middleName ?? '');
+          setLastName(p.lastName);
+          setDateOfBirth(p.dateOfBirth);
+          setNationality(p.nationality);
+          setAddress(p.addressText ?? '');
+          setContactNumber(p.phone ?? '');
+        }
+        const current = apps.ok ? currentApplication(apps.data) : null;
+        setApplication(current);
+        let answers: Partial<EligibilityAnswers> | null = null;
+        if (current) {
+          setProfessionalTitle(current.profession);
+          const intake = await workerApi.intake(current.id);
+          if (intake.ok) answers = intake.data.eligibility;
+        } else {
+          const draft = readWorkDraft();
+          const chosen = draft?.profession ?? readChosenProfession();
+          if (chosen) setProfessionalTitle(chosen);
+          answers = draft?.answers ?? null;
+        }
+        if (!live || !answers) return;
+        if (answers.yearsExperience != null) {
+          setYearsOfExperience(Math.round(answers.yearsExperience));
+        }
+        setCurrentEmployer(answers.currentEmployer ?? '');
+        const level = answers.englishLevel;
+        if (level && level !== 'unknown') setEnglishLevel(level);
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const incrementExperience = () => setYearsOfExperience(prev => Math.min(prev + 1, 50));
   const decrementExperience = () => setYearsOfExperience(prev => Math.max(prev - 1, 0));
 
-  // Programmatic router navigation handlers with route fallback support
   const navigateToStepOne = () => {
     router.push(WORKER_REGISTRATION);
   };
-  const navigateToStepThree = () => {
-    router.push(WORKER_UPLOAD_CREDENTIALS);
-  };
 
-  const handleSubmitProfile = (e: React.FormEvent) => {
+  const handleSubmitProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    navigateToStepThree();
+    if (saving || loading) return;
+    setSaving(true);
+    setError('');
+    const saved = await workerApi.saveProfile({
+      firstName, middleName: middleName || null, lastName, dateOfBirth,
+      nationality, addressText: address || null,
+      phone: contactNumber.replace(/[\s()-]/g, '') || null,
+    });
+    if (!saved.ok) {
+      setSaving(false);
+      setError(saved.message);
+      return;
+    }
+    const answers: Partial<EligibilityAnswers> = {
+      yearsExperience: yearsOfExperience,
+      currentEmployer: currentEmployer || null,
+      englishLevel,
+      englishEvidence: 'self_reported',
+    };
+    if (editable(application)) {
+      const intake = await workerApi.saveIntake(application!.id,
+        application!.version, answers);
+      if (!intake.ok) {
+        setSaving(false);
+        setError(intake.code === 'version_mismatch'
+          ? 'Your application changed in another tab. Reload and try again.'
+          : intake.message);
+        return;
+      }
+    } else if (!application) {
+      // Applied when the application is created on the next screen.
+      saveWorkDraft({ profession: professionalTitle, answers });
+    }
+    router.push(WORKER_UPLOAD_CREDENTIALS);
   };
 
   return (
@@ -125,7 +210,7 @@ export default function ProfileSetupPage() {
               onChange={(e) => setLastName(e.target.value)}
             />
           </div>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <DateField
               id="dob"
               label="Date of birth"
@@ -134,13 +219,6 @@ export default function ProfileSetupPage() {
               max={todayIso()}
               value={dateOfBirth}
               onChange={(e) => setDateOfBirth(e.target.value)}
-            />
-            <SelectField
-              id="gender"
-              label="Gender"
-              options={GENDERS}
-              value={gender}
-              onChange={(e) => setGender(e.target.value)}
             />
             <SelectField
               id="nationality"
@@ -162,7 +240,6 @@ export default function ProfileSetupPage() {
               id="phone"
               type="tel"
               label="Mobile or WhatsApp number"
-              required
               autoComplete="tel"
               inputMode="tel"
               hint="Include the country code, for example +63"
@@ -179,6 +256,7 @@ export default function ProfileSetupPage() {
               id="title"
               label="Profession"
               options={TITLES}
+              disabled={!!application}
               value={professionalTitle}
               onChange={(e) => setProfessionalTitle(e.target.value)}
             />
@@ -227,7 +305,7 @@ export default function ProfileSetupPage() {
             <legend className="mb-3 text-sm font-medium">
               English level (CEFR)
             </legend>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {LEVELS.map((level) => {
                 const active = englishLevel === level;
                 return (
@@ -252,16 +330,25 @@ export default function ProfileSetupPage() {
           </fieldset>
         </section>
 
+        {error && (
+          <p role="alert" className="text-sm text-bad">
+            {error}
+          </p>
+        )}
         <PhoneStepNav
           steps={steps}
           onFirstBack={navigateToStepOne}
-          finish={<Button block type="submit">Save and continue</Button>}
+          finish={
+            <Button block type="submit" loading={saving}>
+              Save and continue
+            </Button>
+          }
         />
         <div className="hidden gap-2 sm:flex sm:justify-between">
           <Button block variant="secondary" onClick={navigateToStepOne}>
             Back
           </Button>
-          <Button block type="submit">
+          <Button block type="submit" loading={saving}>
             Save and continue
           </Button>
         </div>

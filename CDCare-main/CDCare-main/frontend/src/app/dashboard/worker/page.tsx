@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   Bell,
-  ChevronDown,
   FileUp,
   LayoutDashboard,
   UserRound,
@@ -22,7 +21,9 @@ import {
   Button,
   CardHeader,
   DataTable,
+  EmptyState,
   Progress,
+  Skeleton,
   Stat,
   StatusPill,
   type Column,
@@ -32,6 +33,26 @@ import {
   DashboardShell,
   type NavGroupSpec,
 } from '@/components/DashboardShell';
+import type {
+  ItemStatus,
+  VaultItem,
+  VaultView,
+} from '@/lib/contracts/credentials';
+import type {
+  ApplicationSummary,
+  WorkerProfileView,
+} from '@/lib/contracts/intake';
+import type { NotificationView } from '@/lib/contracts/notifications';
+import { currentApplication, workerApi } from '@/lib/worker-client';
+import {
+  APPLICATION_STATUS,
+  ITEM_STATUS,
+  displayStatus,
+  destinationLabel,
+  formatDate,
+  notificationCopy,
+  professionLabel,
+} from './worker-data';
 
 const WORKER_NAV: NavGroupSpec[] = [
   {
@@ -48,102 +69,16 @@ const WORKER_NAV: NavGroupSpec[] = [
   },
 ];
 
-type RelocationCountry = 'germany' | 'uk' | 'australia' | 'usa' | 'japan' | 'middle_east';
-
-interface DocRequirement {
+type DocRow = {
   id: string;
   name: string;
-  code: string;
   description: string;
-}
-
-interface DocumentStatusItem extends DocRequirement {
-  status: 'Verified' | 'Under Review' | 'Missing' | 'Rejected';
+  tone: Tone;
+  status: string;
   updatedAt: string;
-  opsComment?: string;
-}
-
-interface NotificationItem {
-  id: string;
-  title: string;
-  description: string;
-  time: string;
-  unread: boolean;
-  type: 'alert' | 'review' | 'success';
-}
-
-// Country Requirements Mapping Matched to Upload Vault Specs
-const COUNTRY_REQUIREMENTS: Record<RelocationCountry, DocRequirement[]> = {
-  germany: [
-    { id: 'passport', name: 'Valid International Passport', code: 'PASSPORT-BIO', description: 'Scan must capture full data page layout clarity.' },
-    { id: 'prcLicense', name: 'PRC License / Nursing Board Certificate', code: 'PRC-LICENSE', description: 'Copy must show valid, non-expired registration dates.' },
-    { id: 'b2Certificate', name: 'German Language Certificate (B1/B2 Goethe/TELC)', code: 'LANG-GERMAN', description: 'Official language proficiency test result.' },
-    { id: 'diploma', name: 'College / University Diploma', code: 'UNI-DIPLOMA', description: 'Official graduation scroll copy scan.' },
-    { id: 'tor', name: 'Transcript of Records (TOR)', code: 'TOR-MODULES', description: 'Must contain all university module hour breakdowns.' },
-  ],
-  uk: [
-    { id: 'passport', name: 'Valid International Passport', code: 'PASSPORT-BIO', description: 'Scan must capture full data page layout clarity.' },
-    { id: 'nmcDecision', name: 'NMC Decision Letter / Registration', code: 'UK-NMC-LETTER', description: 'Copy of official UK NMC eligibility document.' },
-    { id: 'ieltsOet', name: 'IELTS Academic (7.0) or OET (Grade B)', code: 'LANG-ENG-UK', description: 'English proficiency test result.' },
-    { id: 'prcLicense', name: 'Professional Practice License (PRC)', code: 'PRC-LICENSE', description: 'Active professional board license.' },
-    { id: 'employmentCertificates', name: 'Certificates of Employment (COE Stack)', code: 'COE-STACK', description: 'Minimum 1 year clinical practice evidence.' },
-  ],
-  australia: [
-    { id: 'passport', name: 'Valid International Passport', code: 'PASSPORT-BIO', description: 'Scan must capture full data page layout clarity.' },
-    { id: 'ahpraOutcome', name: 'AHPRA Outcome Letter', code: 'AUS-AHPRA', description: 'Self-check or assessment outcome confirmation.' },
-    { id: 'pteIelts', name: 'PTE Academic or IELTS Results', code: 'LANG-ENG-AUS', description: 'English language test certification.' },
-    { id: 'diploma', name: 'University Diploma & TOR', code: 'UNI-DEGREE-TOR', description: 'Degree scroll and course syllabus breakdown.' },
-  ],
-  usa: [
-    { id: 'passport', name: 'Valid International Passport', code: 'PASSPORT-BIO', description: 'Scan must capture full data page layout clarity.' },
-    { id: 'nclexPass', name: 'NCLEX-RN Official Passing Result', code: 'USA-NCLEX-PASS', description: 'State board licensure result letter.' },
-    { id: 'cgfnsCert', name: 'CGFNS VisaScreen Certificate', code: 'CGFNS-VISASCREEN', description: 'Credential evaluation report.' },
-    { id: 'ieltsOet', name: 'IELTS / OET Scoresheet', code: 'LANG-ENG-USA', description: 'Language verification for visa clearance.' },
-  ],
-  japan: [
-    { id: 'passport', name: 'Valid International Passport', code: 'PASSPORT-BIO', description: 'Scan must capture full data page layout clarity.' },
-    { id: 'jlptCert', name: 'JLPT N4/N3 Certificate', code: 'LANG-JLPT', description: 'Japanese Language Proficiency Test certification.' },
-    { id: 'caregiverCert', name: 'Caregiver / NCII Certificate', code: 'TESDA-CAREGIVER', description: 'TESDA or accredited caregiving certification.' },
-    { id: 'diploma', name: 'College Diploma / High School Certificate', code: 'EDUC-SCROLL', description: 'Verified education scroll.' },
-  ],
-  middle_east: [
-    { id: 'passport', name: 'Valid International Passport', code: 'PASSPORT-BIO', description: 'Scan must capture full data page layout clarity.' },
-    { id: 'prometricPass', name: 'Prometric Exam Result (DHA / MOH / HAAD)', code: 'PROMETRIC-PASS', description: 'Official exam result confirmation.' },
-    { id: 'dataflowReport', name: 'DataFlow Primary Source Verification Report', code: 'DATAFLOW-PSV', description: 'Background verification document.' },
-    { id: 'prcLicense', name: 'PRC License & Good Standing', code: 'PRC-GOOD-STANDING', description: 'Board license and Certificate of Good Standing.' },
-  ],
 };
 
-const STATUS: Record<
-  DocumentStatusItem['status'],
-  { tone: Tone; label: string }
-> = {
-  Verified: { tone: 'ok', label: 'Verified' },
-  'Under Review': { tone: 'info', label: 'Under review' },
-  Rejected: { tone: 'bad', label: 'Needs a new file' },
-  Missing: { tone: 'neutral', label: 'Missing' },
-};
-
-const COUNTRY_LABELS: Record<RelocationCountry, string> = {
-  germany: 'Germany',
-  uk: 'United Kingdom',
-  australia: 'Australia',
-  usa: 'United States',
-  japan: 'Japan',
-  middle_east: 'Middle East',
-};
-
-// "2026-06-28" -> "28 Jun 2026"; anything else is shown as is.
-function formatDate(iso: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
-  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-const DOC_COLUMNS: Column<DocumentStatusItem>[] = [
+const DOC_COLUMNS: Column<DocRow>[] = [
   {
     key: 'name',
     header: 'Document',
@@ -160,79 +95,77 @@ const DOC_COLUMNS: Column<DocumentStatusItem>[] = [
   {
     key: 'status',
     header: 'Status',
-    cell: (d) => (
-      <StatusPill tone={STATUS[d.status].tone} label={STATUS[d.status].label} />
-    ),
+    cell: (d) => <StatusPill tone={d.tone} label={d.status} />,
   },
   {
     key: 'updated',
     header: 'Updated',
     numeric: true,
-    cell: (d) => formatDate(d.updatedAt),
+    cell: (d) => d.updatedAt,
   },
 ];
+
+const TO_FIX: ItemStatus[] = [
+  'needs_correction', 'file_not_accepted', 'upload_failed', 'expired',
+];
+const IN_REVIEW: ItemStatus[] = ['under_review', 'checking', 'ready'];
+
+function rowOf(i: VaultItem, app: ApplicationSummary): DocRow {
+  const s = displayStatus(i, app);
+  return {
+    id: i.requirementId,
+    name: i.label,
+    description: i.hint ?? (i.isRequired ? 'Required' : 'Optional'),
+    tone: s.tone,
+    status: s.label,
+    updatedAt: formatDate(i.verifiedAt ?? i.currentFile?.completedAt
+      ?? null),
+  };
+}
 
 export default function WorkerDashboardPage() {
   const router = useRouter();
 
-  // Layout Dropdown Visibility & Notification State
   const [showNotifications, setShowNotifications] = useState<boolean>(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Profile metadata matching onboarding flow
-  const [workerName] = useState<string>('Jane Marie Doe');
-  const [workerRole] = useState<string>('Registered Nurse');
-  const [targetCountry, setTargetCountry] = useState<RelocationCountry>('germany');
+  const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string>('');
+  const [profile, setProfile] = useState<WorkerProfileView | null>(null);
+  const [vault, setVault] = useState<VaultView | null>(null);
+  const [notifications, setNotifications] = useState<NotificationView[]>([]);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
 
-  // Vault mock processing database mapping dynamic document states
-  const [vaultStatuses] = useState<Record<string, { status: DocumentStatusItem['status']; updatedAt: string; opsComment?: string }>>({
-    passport: { status: 'Verified', updatedAt: '2026-06-28' },
-    prcLicense: { status: 'Rejected', updatedAt: '2026-06-30', opsComment: 'The uploaded license copy is expired. Please upload a clear scan of your renewed PRC registration sheet.' },
-    b2Certificate: { status: 'Under Review', updatedAt: '2026-06-30' },
-    diploma: { status: 'Under Review', updatedAt: '2026-06-30' },
-    tor: { status: 'Under Review', updatedAt: '2026-06-30' },
-    employmentCertificates: { status: 'Missing', updatedAt: '—' },
-  });
-
-  // Dynamic document compilation for active country
-  const currentRequirements = COUNTRY_REQUIREMENTS[targetCountry] || COUNTRY_REQUIREMENTS.germany;
-  const documents: DocumentStatusItem[] = currentRequirements.map(req => {
-    const itemState = vaultStatuses[req.id] || { status: 'Missing', updatedAt: '—' };
-    return {
-      ...req,
-      status: itemState.status,
-      updatedAt: itemState.updatedAt,
-      opsComment: itemState.opsComment
+  useEffect(() => {
+    let live = true;
+    Promise.all([
+      workerApi.profile(),
+      workerApi.applications(),
+      workerApi.notifications(),
+    ]).then(async ([p, apps, notes]) => {
+      if (!live) return;
+      if (p.ok) setProfile(p.data.profile);
+      if (notes.ok) {
+        setNotifications(notes.data.items);
+        setUnreadCount(notes.data.unread);
+      }
+      if (!apps.ok) {
+        setLoadError(apps.message);
+        return;
+      }
+      const current = currentApplication(apps.data);
+      if (!current) return;
+      const v = await workerApi.vault(current.id);
+      if (!live) return;
+      if (v.ok) setVault(v.data);
+      else setLoadError(v.message);
+    }).finally(() => {
+      if (live) setLoading(false);
+    });
+    return () => {
+      live = false;
     };
-  });
-
-  // Stateful Notification Alert Feeds
-  const [notifications, setNotifications] = useState<NotificationItem[]>([
-    {
-      id: 'notif-1',
-      title: 'PRC License Rejected',
-      description: 'Reason: The uploaded license copy is expired. Please re-upload dynamic files immediately.',
-      time: '10 minutes ago',
-      unread: true,
-      type: 'alert'
-    },
-    {
-      id: 'notif-2',
-      title: 'Documents Under Review',
-      description: 'University Diploma and TOR are currently being checked by the CDCare Verification desk.',
-      time: 'Yesterday',
-      unread: true,
-      type: 'review'
-    },
-    {
-      id: 'notif-3',
-      title: 'Passport Verified',
-      description: 'Your International Passport has been fully verified and logged successfully.',
-      time: '3 days ago',
-      unread: false,
-      type: 'success'
-    }
-  ]);
+  }, []);
 
   // Close notification drawer when user clicks outside card borders
   useEffect(() => {
@@ -246,38 +179,62 @@ export default function WorkerDashboardPage() {
   }, []);
 
   const markAsRead = (id: string) => {
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, unread: false } : n));
+    const note = notifications.find((n) => n.id === id);
+    if (!note || note.readAt) return;
+    workerApi.markRead(id).then((res) => {
+      if (!res.ok) return;
+      setNotifications((prev) => prev.map((n) =>
+        n.id === id ? { ...n, readAt: res.data.readAt } : n));
+      setUnreadCount((c) => Math.max(0, c - 1));
+    });
   };
 
   const markAllAsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, unread: false })));
+    for (const n of notifications) if (!n.readAt) markAsRead(n.id);
   };
 
-  // Metric Calculation Properties
-  const unreadCount = notifications.filter(n => n.unread).length;
-  const verifiedCount = documents.filter(d => d.status === 'Verified').length;
-  const reviewCount = documents.filter(d => d.status === 'Under Review').length;
-  const missingCount = documents.filter(d => d.status === 'Missing').length;
-  const rejectedCount = documents.filter(d => d.status === 'Rejected').length;
-  const totalCount = documents.length;
+  const application = vault?.application ?? null;
+  const items = vault?.items ?? [];
+  const documents = application
+    ? items.map((i) => rowOf(i, application)) : [];
+  // Counts cover required documents; optional ones are extra.
+  const required = items.filter((i) => i.isRequired);
+  const verifiedCount = application ? required.filter((i) =>
+    displayStatus(i, application).tone === 'ok').length : 0;
+  const reviewCount = required.filter((i) =>
+    IN_REVIEW.includes(i.status)).length;
+  const missingCount = required.filter((i) => i.status === 'missing')
+    .length;
+  const totalCount = required.length;
+  const toFix = items.find((i) => TO_FIX.includes(i.status));
 
-  const firstName = workerName.split(' ')[0];
-  const country = COUNTRY_LABELS[targetCountry];
-  const toFix = documents.find((d) => d.status === 'Rejected');
-  const subtitle =
-    rejectedCount > 0
-      ? `${rejectedCount} document needs a new file.`
-      : missingCount > 0
-        ? `${missingCount} document still to upload.`
-        : 'Everything is uploaded. We will message you after review.';
+  const workerName = profile
+    ? [profile.firstName, profile.lastName].join(' ')
+    : '';
+  const firstName = profile?.firstName ?? '';
+  const workerRole = application
+    ? professionLabel(application.profession) : 'Applicant';
+  const country = application
+    ? destinationLabel(application.destination) : '';
+  const subtitle = loading
+    ? 'Loading your application.'
+    : !application
+      ? 'Start your application to see your documents here.'
+      : toFix
+        ? `${toFix.label} needs your action.`
+        : missingCount > 0
+          ? `${missingCount} required document still to upload.`
+          : APPLICATION_STATUS[application.status] + '.';
+  const nextPath = profile ? WORKER_UPLOAD_CREDENTIALS
+    : WORKER_PROFILE_SETUP;
   return (
     <DashboardShell
       home={DASHBOARD_WORKER}
       badge="Worker"
       groups={WORKER_NAV}
       profile={{ name: workerName, role: workerRole }}
-      eyebrow={`${country} · ${workerRole}`}
-      title={`Hi, ${firstName}`}
+      eyebrow={country ? `${country} · ${workerRole}` : workerRole}
+      title={firstName ? `Hi, ${firstName}` : 'Welcome'}
       intro={subtitle}
       actions={
               <div className="relative" ref={dropdownRef}>
@@ -320,6 +277,11 @@ export default function WorkerDashboardPage() {
                         </button>
                       </div>
                     </div>
+                    {notifications.length === 0 && (
+                      <p className="px-3 py-4 text-sm text-ink-muted">
+                        No updates yet.
+                      </p>
+                    )}
                     <ul className="max-h-80 overflow-y-auto">
                       {notifications.map((n) => (
                         <li key={n.id}>
@@ -329,19 +291,16 @@ export default function WorkerDashboardPage() {
                             className="flex w-full flex-col gap-1 rounded-control px-3 py-3 text-left hover:bg-neutral-soft"
                           >
                             <span className="flex items-center gap-2 text-sm font-semibold text-ink">
-                              {n.unread && (
+                              {!n.readAt && (
                                 <span
                                   aria-label="Unread"
                                   className="size-2 shrink-0 rounded-full bg-accent"
                                 />
                               )}
-                              {n.title}
-                            </span>
-                            <span className="text-sm text-ink-muted">
-                              {n.description}
+                              {notificationCopy(n.template).title}
                             </span>
                             <span className="text-xs text-ink-muted">
-                              {n.time}
+                              {formatDate(n.createdAt)}
                             </span>
                           </button>
                         </li>
@@ -352,29 +311,45 @@ export default function WorkerDashboardPage() {
               </div>
       }
     >
+        {loadError && (
+          <p role="alert" className="mb-4 text-sm text-bad">
+            {loadError}
+          </p>
+        )}
         <BentoGrid>
           <BentoTile cols={2} tone="accent">
             <p className="text-eyebrow uppercase opacity-80">
-              Documents for {country}
+              {country ? `Documents for ${country}` : 'Your documents'}
             </p>
             <div className="mt-6 flex flex-1 flex-col justify-end gap-4">
-              <Stat
-                value={`${verifiedCount} of ${totalCount}`}
-                label={`verified · ${reviewCount} under review · ${missingCount} missing`}
-              />
-              <Progress
-                value={verifiedCount}
-                max={totalCount}
-                label="Documents verified"
-                className="bg-white/20 [&>div]:bg-on-accent"
-              />
+              {loading ? (
+                <Skeleton className="h-16 bg-white/20" />
+              ) : application ? (
+                <>
+                  <Stat
+                    value={`${verifiedCount} of ${totalCount}`}
+                    label={`required verified · ${reviewCount} in `
+                      + `review · ${missingCount} missing`}
+                  />
+                  <Progress
+                    value={verifiedCount}
+                    max={Math.max(totalCount, 1)}
+                    label="Documents verified"
+                    className="bg-white/20 [&>div]:bg-on-accent"
+                  />
+                </>
+              ) : (
+                <p className="font-display text-title">
+                  No application yet
+                </p>
+              )}
               <Button
                 variant="inverse"
                 block
                 className="mt-2 self-start"
-                onClick={() => router.push(WORKER_UPLOAD_CREDENTIALS)}
+                onClick={() => router.push(nextPath)}
               >
-                Upload documents
+                {application ? 'Upload documents' : 'Start your application'}
               </Button>
             </div>
           </BentoTile>
@@ -385,11 +360,15 @@ export default function WorkerDashboardPage() {
             </p>
             {toFix ? (
               <div className="mt-4 flex flex-1 flex-col gap-3">
-                <StatusPill tone="bad" label="Needs a new file" className="self-start" />
-                <p className="font-display text-title">{toFix.name}</p>
-                {toFix.opsComment && (
-                  <p className="text-sm text-ink-muted">{toFix.opsComment}</p>
-                )}
+                <StatusPill
+                  tone={ITEM_STATUS[toFix.status].tone}
+                  label={ITEM_STATUS[toFix.status].label}
+                  className="self-start"
+                />
+                <p className="font-display text-title">{toFix.label}</p>
+                <p className="text-sm text-ink-muted">
+                  {toFix.workerReason ?? toFix.statusMessage}
+                </p>
                 <Button
                   variant="link"
                   className="mt-auto self-start"
@@ -400,7 +379,9 @@ export default function WorkerDashboardPage() {
                 </Button>
               </div>
             ) : (
-              <p className="mt-4 font-display text-title">Nothing to fix</p>
+              <p className="mt-4 font-display text-title">
+                {loading ? '…' : 'Nothing to fix'}
+              </p>
             )}
           </BentoTile>
 
@@ -408,39 +389,25 @@ export default function WorkerDashboardPage() {
             <p className="text-eyebrow text-ink-muted uppercase">Profile</p>
             <div className="mt-4 flex flex-1 flex-col gap-4">
               <div>
-                <p className="font-display text-title">{workerName}</p>
+                <p className="font-display text-title">
+                  {workerName || 'Add your details'}
+                </p>
                 <p className="text-sm text-ink-muted">{workerRole}</p>
               </div>
-              <div className="flex flex-col gap-2">
-                <label
-                  htmlFor="target-country"
-                  className="text-sm font-medium"
-                >
-                  Destination
-                </label>
-                <div className="relative">
-                  <select
-                    id="target-country"
-                    value={targetCountry}
-                    onChange={(e) =>
-                      setTargetCountry(e.target.value as RelocationCountry)
-                    }
-                    className="min-h-12 w-full appearance-none rounded-control border border-line-strong bg-surface pr-10 pl-4 text-base text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    {(
-                      Object.keys(COUNTRY_LABELS) as RelocationCountry[]
-                    ).map((c) => (
-                      <option key={c} value={c}>
-                        {COUNTRY_LABELS[c]}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    aria-hidden
-                    className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
-                  />
-                </div>
-              </div>
+              {application && (
+                <dl className="flex flex-col gap-1 text-sm">
+                  <dt className="font-medium">Destination</dt>
+                  <dd className="text-ink-muted">{country}</dd>
+                  <dt className="mt-2 font-medium">Status</dt>
+                  <dd className="text-ink-muted">
+                    {APPLICATION_STATUS[application.status]}
+                    {' · '}
+                    <span className="tabular-nums">
+                      {application.publicRef}
+                    </span>
+                  </dd>
+                </dl>
+              )}
               <Button
                 variant="link"
                 className="mt-auto self-start"
@@ -455,15 +422,27 @@ export default function WorkerDashboardPage() {
           <BentoTile cols={4}>
             <CardHeader
               eyebrow="Checklist"
-              title={`Documents for ${country}`}
-              description="Reviews take up to 48 working hours after you upload."
+              title={country ? `Documents for ${country}` : 'Documents'}
+              description={application?.stage === 'intake'
+                ? 'We check your ID first. The rest of the list opens '
+                  + 'after that.'
+                : 'You will see an update here after each review.'}
             />
-            <DataTable
-              caption={`Documents for ${country}`}
-              columns={DOC_COLUMNS}
-              rows={documents}
-              rowKey={(d) => d.id}
-            />
+            {loading ? (
+              <Skeleton className="h-24" />
+            ) : documents.length > 0 ? (
+              <DataTable
+                caption={country ? `Documents for ${country}` : 'Documents'}
+                columns={DOC_COLUMNS}
+                rows={documents}
+                rowKey={(d) => d.id}
+              />
+            ) : (
+              <EmptyState
+                title="No documents yet"
+                body="Start your application to see what to upload."
+              />
+            )}
           </BentoTile>
         </BentoGrid>
     </DashboardShell>

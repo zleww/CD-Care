@@ -73,7 +73,8 @@ profile setup.
 
 ### `POST /api/auth/sign-out`
 
-204. Revokes the refresh token and clears the cookies.
+204. Revokes this device's session and clears the cookies. Other
+devices stay signed in (D-10).
 
 ### `GET /api/applications/:id`
 
