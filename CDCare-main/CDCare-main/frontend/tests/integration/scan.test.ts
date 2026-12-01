@@ -14,7 +14,12 @@ import { sha256Hex } from '@/server/credentials/file-check';
 import { loadActor } from '@/server/identity/load-actor';
 import { createApplication } from '@/server/intake/intake-service';
 import { saveWorkerProfile } from '@/server/intake/worker-profile';
-import { anonClient, need, serviceClient } from './env';
+import {
+  anonClient,
+  createWorker,
+  need,
+  serviceClient,
+} from './env';
 
 // Malware scan recording (OD-08) against local Supabase. A stand-in
 // scanner decides by a marker in the synthetic bytes; the clamd
@@ -37,7 +42,7 @@ function pdf(extra = '') {
 
 async function newWorker() {
   const email = `scan.${randomUUID().slice(0, 8)}@example.test`;
-  const { error } = await serviceClient().auth.admin.createUser({
+  const { error } = await createWorker({
     email, password: NEW_PASSWORD, email_confirm: true,
   });
   if (error) throw new Error('could not create test user');

@@ -4,6 +4,12 @@ export const WORKER_REGISTRATION = `${DASHBOARD_WORKER}/registration`;
 export const WORKER_PROFILE_SETUP = `${DASHBOARD_WORKER}/profile-setup`;
 export const WORKER_UPLOAD_CREDENTIALS =
   `${DASHBOARD_WORKER}/upload-credentials`;
+// Privacy notice, Terms and consent (launch gate D-11).
+export const WORKER_CONSENT = `${DASHBOARD_WORKER}/consent`;
+
+// Public legal pages (DRAFT text, OD-14, OD-38).
+export const PRIVACY = '/privacy';
+export const TERMS = '/terms';
 
 // Employer (healthcare facility) portal.
 export const HEALTHCARE_PORTAL = '/dashboard/healthcare';
@@ -78,6 +84,9 @@ const ROUTES = {
   WORKER_REGISTRATION,
   WORKER_PROFILE_SETUP,
   WORKER_UPLOAD_CREDENTIALS,
+  WORKER_CONSENT,
+  PRIVACY,
+  TERMS,
   HEALTHCARE_PORTAL,
   HEALTHCARE_LOGIN,
   HEALTHCARE_SIGNUP,

@@ -18,6 +18,7 @@ import { listIntakeQueue } from '@/server/reviews/intake-queue';
 import {
   anonClient,
   EMAILS,
+  createWorker,
   serviceClient,
   signedIn,
 } from './env';
@@ -53,7 +54,7 @@ type Session = Awaited<ReturnType<typeof as>>;
 
 async function newWorker(tag: string): Promise<Session> {
   const email = `intake.${tag}.${randomUUID().slice(0, 8)}@example.test`;
-  const { error } = await serviceClient().auth.admin.createUser({
+  const { error } = await createWorker({
     email, password: NEW_PASSWORD, email_confirm: true,
   });
   if (error) throw new Error('could not create test user');

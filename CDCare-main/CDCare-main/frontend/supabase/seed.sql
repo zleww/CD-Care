@@ -86,6 +86,16 @@ values
   ('00000000-0000-4000-a000-00000000000b', 'Bea', 'Sample',
     '1998-09-30', 'PH', 'Synthetic address B', 'DRAFT-0', now());
 
+-- Both workers accepted the current DRAFT privacy notice, Terms and
+-- processing consent (launch gate D-11).
+insert into public.consent_records (user_id, kind, version)
+select w.id, d.kind, d.version
+from public.legal_documents d
+cross join (values
+  ('00000000-0000-4000-a000-00000000000a'::uuid),
+  ('00000000-0000-4000-a000-00000000000b'::uuid)) as w (id)
+where d.is_current;
+
 -- Document types ------------------------------------------------------------
 -- Taken from the prototype's vault list. Validity periods are left empty
 -- until the owner confirms them.

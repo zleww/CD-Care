@@ -38,6 +38,8 @@ const MESSAGES: Record<string, string> = {
     'Reconsideration can no longer be requested for this decision.',
   reconsideration_exists:
     'Reconsideration was already requested for this decision.',
+  consent_outdated:
+    'The privacy notice or Terms changed. Reload and read them again.',
   reconsideration_resolved: 'This request was already decided.',
 };
 
@@ -66,12 +68,20 @@ function safeDetails(reason: string, details?: string) {
   }
 }
 
+// The worker has not accepted the current privacy notice, Terms and
+// consent (D-11). Screens send them to the consent page.
+export function consentRequired(): AppError {
+  return new AppError(403, 'consent_required',
+    'Accept the privacy notice and Terms first.');
+}
+
 export function fromDbError(err: DbError): AppError {
   const reason = err.message ?? 'unknown';
   switch (err.code) {
     case 'CD401':
       return new AppError(401, 'unauthenticated', 'Sign in again.');
     case 'CD403':
+      if (reason === 'consent_required') return consentRequired();
       return new AppError(403, 'forbidden',
         reason === 'escalation_required'
           ? 'Request access to this case before opening its files.'

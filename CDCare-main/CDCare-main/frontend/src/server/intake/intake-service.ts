@@ -18,6 +18,7 @@ import type {
   WorkerDecisionView,
 } from '@/lib/contracts/intake';
 import { fromDbError } from '../http/db-errors';
+import { requireConsent } from '../identity/consent-service';
 import { AppError } from '../http/errors';
 import type { Actor } from '../identity/actor';
 import {
@@ -98,6 +99,7 @@ export async function createApplication(
 ): Promise<ApplicationSummary> {
   const d = authorize(actor, 'application.create');
   if (!d.allowed) throw denyToError(d);
+  await requireConsent(client, actor);
   const id = unwrap<string>(await client.rpc(
     'intake_create_application', {
       p_profession: input.profession,
@@ -379,6 +381,7 @@ export async function saveDraft(
   input: z.output<typeof saveDraftRequest>,
 ): Promise<{ version: number }> {
   await requireApplication(client, actor, appId, 'intake.save_draft');
+  await requireConsent(client, actor);
   const answers: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(input.answers)) {
     answers[COLUMN[k as keyof EligibilityAnswers]] = v;

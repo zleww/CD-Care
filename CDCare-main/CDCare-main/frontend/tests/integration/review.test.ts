@@ -33,7 +33,13 @@ import {
   getReconsideration,
   requestReconsideration,
 } from '@/server/reviews/reconsideration';
-import { anonClient, EMAILS, serviceClient, signedIn } from './env';
+import {
+  anonClient,
+  createWorker,
+  EMAILS,
+  serviceClient,
+  signedIn,
+} from './env';
 
 // Ops credential review end to end against local Supabase: trusted
 // upload complete (OD-26), scan results, assigned queue, staff file
@@ -67,7 +73,7 @@ async function as(email: string) {
 
 async function newWorker(): Promise<Session> {
   const email = `review.${randomUUID().slice(0, 8)}@example.test`;
-  const { error } = await serviceClient().auth.admin.createUser({
+  const { error } = await createWorker({
     email, password: NEW_PASSWORD, email_confirm: true,
   });
   if (error) throw new Error('could not create test user');

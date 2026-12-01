@@ -5,13 +5,16 @@ import type {
   workerProfileRequest,
 } from '@/lib/contracts/intake';
 import type { z } from 'zod';
+import { fromDbError } from '../http/db-errors';
 import { AppError } from '../http/errors';
 import type { Actor } from '../identity/actor';
 import { authorize } from '../identity/authorize';
+import { requireConsent } from '../identity/consent-service';
 import { denyToError } from './application-access';
 
 // The worker's own personal details (RA 10173 sensitive data). Written
-// through RLS (own row only); consent fields are not set here (OD-14).
+// through RLS (own row only), and only after the worker accepted the
+// current privacy notice, Terms and consent (D-11).
 
 type Row = {
   first_name: string;
@@ -113,6 +116,7 @@ export async function saveWorkerProfile(
   input: z.output<typeof workerProfileRequest>,
 ): Promise<WorkerProfileView> {
   const userId = requireWorker(actor);
+  await requireConsent(client, actor);
   const fields = {
     first_name: input.firstName,
     middle_name: input.middleName ?? null,
@@ -162,6 +166,8 @@ export async function saveWorkerProfile(
 }
 
 function dbFail(err: { code?: string }): AppError {
+  // Consent withdrawn between the check and the write (trigger).
+  if (err.code === 'CD403') return fromDbError(err);
   // Date of birth in the future, bad nationality or phone format.
   if (err.code === '23514') {
     return new AppError(400, 'validation_error',

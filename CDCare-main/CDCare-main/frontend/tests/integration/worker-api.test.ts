@@ -5,6 +5,7 @@ import {
   EMAILS,
   need,
   PASSWORD,
+  createWorker,
   serviceClient,
   signedIn,
 } from './env';
@@ -133,7 +134,7 @@ describe('worker profile phone', () => {
 
   beforeAll(async () => {
     const email = `phone.${randomUUID().slice(0, 8)}@example.test`;
-    const { error } = await serviceClient().auth.admin.createUser({
+    const { error } = await createWorker({
       email, password: NEW_PASSWORD, email_confirm: true,
     });
     if (error) throw new Error('could not create test user');
@@ -178,7 +179,7 @@ describe('worker profile sex (as on passport)', () => {
 
   beforeAll(async () => {
     const email = `sex.${randomUUID().slice(0, 8)}@example.test`;
-    const { data, error } = await serviceClient().auth.admin.createUser({
+    const { data, error } = await createWorker({
       email, password: NEW_PASSWORD, email_confirm: true,
     });
     if (error) throw new Error('could not create test user');

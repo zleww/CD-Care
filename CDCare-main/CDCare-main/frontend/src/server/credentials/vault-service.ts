@@ -15,6 +15,7 @@ import type {
   VaultView,
 } from '@/lib/contracts/credentials';
 import { ID, type SubmitResponse } from '@/lib/contracts/intake';
+import { requireConsent } from '../identity/consent-service';
 import { fromDbError } from '../http/db-errors';
 import { AppError } from '../http/errors';
 import type { Actor } from '../identity/actor';
@@ -381,6 +382,7 @@ export async function initiateUpload(
   const row = await requireItem(
     client, actor, appId, requirementId, 'file.upload',
   );
+  await requireConsent(client, actor);
   // Clear answers before the database repeats the checks.
   const type = row.document_types;
   if (type && !type.allowed_mime.includes(input.mime)) {

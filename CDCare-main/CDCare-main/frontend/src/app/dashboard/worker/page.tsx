@@ -2,14 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowRight,
-  Bell,
-  FileUp,
-  LayoutDashboard,
-  UserRound,
-  X,
-} from 'lucide-react';
+import { ArrowRight, Bell, X } from 'lucide-react';
 import {
   WORKER_PROFILE_SETUP,
   WORKER_UPLOAD_CREDENTIALS,
@@ -29,10 +22,7 @@ import {
   type Column,
   type Tone,
 } from '@/components/ui';
-import {
-  DashboardShell,
-  type NavGroupSpec,
-} from '@/components/DashboardShell';
+import { DashboardShell } from '@/components/DashboardShell';
 import type {
   ItemStatus,
   VaultItem,
@@ -53,21 +43,7 @@ import {
   notificationCopy,
   professionLabel,
 } from './worker-data';
-
-const WORKER_NAV: NavGroupSpec[] = [
-  {
-    label: 'My application',
-    items: [
-      { href: DASHBOARD_WORKER, label: 'Dashboard', icon: LayoutDashboard },
-      {
-        href: WORKER_UPLOAD_CREDENTIALS,
-        label: 'Documents',
-        icon: FileUp,
-      },
-      { href: WORKER_PROFILE_SETUP, label: 'Profile', icon: UserRound },
-    ],
-  },
-];
+import { WORKER_NAV } from './worker-nav';
 
 type DocRow = {
   id: string;
