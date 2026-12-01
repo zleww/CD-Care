@@ -30,6 +30,9 @@ export const EMPLOYER_PORTAL = HEALTHCARE_PORTAL;
 
 export const HOME = '/';
 export const LOGIN = '/login';
+// Password reset (OD-20): ask for a link, then set a new password.
+export const FORGOT_PASSWORD = '/forgot-password';
+export const RESET_PASSWORD = '/reset-password';
 
 export type PortalName = 'worker' | 'ops' | 'employer';
 
@@ -96,6 +99,8 @@ const ROUTES = {
   ADMIN_PORTAL,
   HOME,
   LOGIN,
+  FORGOT_PASSWORD,
+  RESET_PASSWORD,
 };
 
 export default ROUTES;

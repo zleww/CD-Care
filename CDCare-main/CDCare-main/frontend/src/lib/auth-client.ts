@@ -54,6 +54,16 @@ export function signUpWorker(input: WorkerSignUpRequest) {
   return post<SignUpResponse>('/api/auth/sign-up', input);
 }
 
+export function requestPasswordReset(email: string,
+  portal: SignInPortal) {
+  return post<{ status: 'email_sent' }>('/api/auth/password-reset',
+    { email, portal });
+}
+
+export function setNewPassword(password: string) {
+  return post<void>('/api/auth/password', { password });
+}
+
 export function signOut() {
   return post<void>('/api/auth/sign-out');
 }

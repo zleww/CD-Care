@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { WORKER_REGISTRATION } from '@/lib/routes';
+import { WORKER_REGISTRATION, FORGOT_PASSWORD } from '@/lib/routes';
 import { afterSignIn, signIn } from '@/lib/auth-client';
 import { Eye, EyeOff } from 'lucide-react';
 import { Button, Field } from '@/components/ui';
@@ -101,6 +101,12 @@ export default function WorkerLoginPage() {
             </button>
           </div>
         </div>
+        <Link
+          href={`${FORGOT_PASSWORD}?portal=worker`}
+          className="self-start text-sm font-medium text-accent hover:underline"
+        >
+          Forgot password?
+        </Link>
         {error && (
           <p role="alert" className="text-sm text-bad">
             {error}

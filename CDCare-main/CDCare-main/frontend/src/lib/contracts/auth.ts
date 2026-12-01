@@ -6,6 +6,12 @@ import { z } from 'zod';
 export const PORTALS = ['worker', 'ops', 'employer'] as const;
 export type SignInPortal = (typeof PORTALS)[number];
 
+// A portal from a URL parameter; anything else means the worker one.
+export function portalParam(value: unknown): SignInPortal {
+  return PORTALS.includes(value as SignInPortal)
+    ? value as SignInPortal : 'worker';
+}
+
 const email = z.email().max(254).transform((v) => v.toLowerCase());
 
 export const signInRequest = z.object({
@@ -29,6 +35,14 @@ export const workerSignUpRequest = z.object({
   displayName: z.string().trim().min(1).max(120),
 });
 export type WorkerSignUpRequest = z.input<typeof workerSignUpRequest>;
+
+export const passwordResetRequest = z.object({
+  email,
+  portal: z.enum(PORTALS),
+});
+export type PasswordResetRequest = z.input<typeof passwordResetRequest>;
+
+export const newPasswordRequest = z.object({ password: newPassword });
 
 export type SignInResponse = { redirectTo: string };
 export type SignUpResponse = { status: 'confirmation_sent' };

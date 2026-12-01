@@ -82,3 +82,53 @@ export async function signOut(client: SupabaseClient): Promise<void> {
   // cookies are cleared through setAll. Other devices stay signed in.
   await client.auth.signOut({ scope: 'local' });
 }
+
+// Sends a reset link if the account exists. Every outcome except a
+// rate limit looks the same, so the form cannot reveal accounts.
+export async function requestPasswordReset(
+  client: SupabaseClient,
+  email: string,
+  callbackUrl: string,
+): Promise<void> {
+  const { error } = await client.auth.resetPasswordForEmail(email, {
+    redirectTo: callbackUrl,
+  });
+  if (error?.status === 429) {
+    throw new AppError(429, 'rate_limited',
+      'Too many reset emails. Try again later.');
+  }
+}
+
+// Sets a new password for the session the reset link opened, then
+// signs out every device so an old session cannot outlive the reset.
+export async function setNewPassword(
+  client: SupabaseClient,
+  password: string,
+): Promise<void> {
+  const { data } = await client.auth.getClaims();
+  if (!data) {
+    throw new AppError(401, 'unauthenticated',
+      'This reset link has expired. Ask for a new one.');
+  }
+  // Only a session opened by a reset link may skip the old password.
+  const amr = (data.claims.amr ?? []) as { method?: string }[];
+  if (!amr.some((a) => a.method === 'recovery')) {
+    throw new AppError(403, 'forbidden',
+      'Open the reset link from your email first.');
+  }
+  const { error } = await client.auth.updateUser({ password });
+  if (error) {
+    if (error.code === 'same_password') {
+      throw new AppError(400, 'validation_error',
+        'Choose a password you have not used here.',
+        { password: ['Choose a different password.'] });
+    }
+    if (error.code === 'weak_password') {
+      throw new AppError(400, 'validation_error',
+        'Password is too weak.', { password: [error.message] });
+    }
+    throw new AppError(502, 'internal',
+      'Could not change the password. Try again later.');
+  }
+  await client.auth.signOut({ scope: 'global' });
+}
