@@ -78,6 +78,7 @@ export async function signUpWorker(
 }
 
 export async function signOut(client: SupabaseClient): Promise<void> {
-  // Revokes the refresh token; cookies are cleared through setAll.
-  await client.auth.signOut();
+  // This device only (D-10): revokes this session's refresh token;
+  // cookies are cleared through setAll. Other devices stay signed in.
+  await client.auth.signOut({ scope: 'local' });
 }

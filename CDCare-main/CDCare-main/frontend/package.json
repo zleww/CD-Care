@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run tests/unit",
-    "test:integration": "vitest run tests/integration --no-file-parallelism"
+    "test:integration": "vitest run tests/integration"
   },
   "dependencies": {
     "@gsap/react": "2.1.2",
