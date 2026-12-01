@@ -19,7 +19,8 @@ export function WorkerFlowLayout({
   eyebrow: string;
   title: string;
   intro: string;
-  aside: ReactNode;
+  // Context tile beside the form. Without it the form spans the row.
+  aside?: ReactNode;
   headerActions?: ReactNode;
   // Put the side tile above the form on phones (e.g. progress).
   asideFirstOnPhone?: boolean;
@@ -36,9 +37,9 @@ export function WorkerFlowLayout({
           <p className="max-w-xl text-base text-ink-muted">{intro}</p>
         </section>
         <BentoGrid>
-          <BentoTile cols={3}>{children}</BentoTile>
+          <BentoTile cols={aside ? 3 : 4}>{children}</BentoTile>
           {/* Sticks beside the form on desktop instead of stretching. */}
-          <BentoTile
+          {aside && <BentoTile
             tone="accent"
             className={cn(
               'lg:sticky lg:top-6 lg:self-start',
@@ -46,7 +47,7 @@ export function WorkerFlowLayout({
             )}
           >
             {aside}
-          </BentoTile>
+          </BentoTile>}
         </BentoGrid>
       </div>
     </div>

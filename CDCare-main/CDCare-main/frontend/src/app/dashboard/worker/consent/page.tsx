@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ExternalLink, ShieldCheck } from 'lucide-react';
+import { Check, ExternalLink, ShieldCheck } from 'lucide-react';
 import {
   BentoGrid,
   BentoTile,
@@ -260,15 +260,6 @@ export default function ConsentPage() {
       eyebrow="Before your profile"
       title="Your privacy"
       intro={CONSENT_INTRO}
-      aside={
-        <div className="flex flex-col gap-4">
-          <ShieldCheck aria-hidden className="size-6" strokeWidth={1.5} />
-          <p className="text-eyebrow uppercase opacity-80">In short</p>
-          <ul className="flex flex-col gap-3 text-sm">
-            {CONSENT_SUMMARY.map((line) => <li key={line}>{line}</li>)}
-          </ul>
-        </div>
-      }
     >
       {!status ? (
         loadError ? (
@@ -281,62 +272,88 @@ export default function ConsentPage() {
           </div>
         )
       ) : (
-        <form onSubmit={accept} className="flex flex-col gap-6">
-          {withdrawn && (
-            <p
-              role="status"
-              className="rounded-control bg-neutral-soft px-4 py-3 text-sm"
-            >
-              Your consent is withdrawn. Give it again below when you want
-              to continue.
-            </p>
-          )}
-          <DraftNote />
-          <fieldset className="flex flex-col gap-3">
-            <legend className="mb-3 text-sm font-medium">
-              Tick each box to continue
-            </legend>
-            {ORDER.map((kind) => (
-              <label
-                key={kind}
-                className={cn(
-                  'flex cursor-pointer gap-3 rounded-control border p-4',
-                  'focus-within:outline-2 focus-within:outline-accent',
-                  checked[kind]
-                    ? 'border-accent bg-info-soft'
-                    : 'border-line-strong hover:bg-neutral-soft',
-                )}
-              >
-                <input
-                  type="checkbox"
-                  required
-                  checked={checked[kind]}
-                  onChange={(e) => setChecked((prev) => ({
-                    ...prev, [kind]: e.target.checked,
-                  }))}
-                  className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent)]"
-                />
-                <span className="flex flex-col gap-2 text-sm">
-                  <span className="text-base">
-                    {CONSENT_STATEMENTS[kind]}
-                  </span>
-                  {kind !== 'processing_consent' && <DocLink kind={kind} />}
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          {error && (
-            <p role="alert" className="text-sm text-bad">{error}</p>
-          )}
-          <Button
-            type="submit"
-            block
-            loading={saving}
-            disabled={!allChecked}
-            className="self-start"
+        <form
+          onSubmit={accept}
+          className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8"
+        >
+          {/* Phones: read the summary before ticking. Desktop: beside. */}
+          <aside
+            aria-label="In short"
+            className="flex flex-col gap-4 rounded-control bg-neutral-soft p-5 lg:order-last lg:self-start"
           >
-            Agree and continue
-          </Button>
+            <p className="flex items-center gap-2 text-eyebrow text-ink-muted uppercase">
+              <ShieldCheck aria-hidden className="size-4" />
+              In short
+            </p>
+            <ul className="flex flex-col gap-3 text-sm">
+              {CONSENT_SUMMARY.map((line) => (
+                <li key={line} className="flex gap-2">
+                  <Check
+                    aria-hidden
+                    className="mt-0.5 size-4 shrink-0 text-accent"
+                  />
+                  {line}
+                </li>
+              ))}
+            </ul>
+          </aside>
+          <div className="flex flex-col gap-6 lg:col-span-2">
+            {withdrawn && (
+              <p
+                role="status"
+                className="rounded-control bg-neutral-soft px-4 py-3 text-sm"
+              >
+                Your consent is withdrawn. Give it again below when you want
+                to continue.
+              </p>
+            )}
+            <DraftNote />
+            <fieldset className="flex flex-col gap-3">
+              <legend className="mb-3 text-sm font-medium">
+                Tick each box to continue
+              </legend>
+              {ORDER.map((kind) => (
+                <label
+                  key={kind}
+                  className={cn(
+                    'flex cursor-pointer gap-3 rounded-control border p-4',
+                    'focus-within:outline-2 focus-within:outline-accent',
+                    checked[kind]
+                      ? 'border-accent bg-info-soft'
+                      : 'border-line-strong hover:bg-neutral-soft',
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    required
+                    checked={checked[kind]}
+                    onChange={(e) => setChecked((prev) => ({
+                      ...prev, [kind]: e.target.checked,
+                    }))}
+                    className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent)]"
+                  />
+                  <span className="flex flex-col gap-2 text-sm">
+                    <span className="text-base">
+                      {CONSENT_STATEMENTS[kind]}
+                    </span>
+                    {kind !== 'processing_consent' && <DocLink kind={kind} />}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            {error && (
+              <p role="alert" className="text-sm text-bad">{error}</p>
+            )}
+            <Button
+              type="submit"
+              block
+              loading={saving}
+              disabled={!allChecked}
+              className="self-start"
+            >
+              Agree and continue
+            </Button>
+          </div>
         </form>
       )}
     </WorkerFlowLayout>
