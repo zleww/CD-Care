@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Button, Field, cn } from '@/components/ui';
 import { WorkerFlowLayout } from '../WorkerFlowLayout';
+import { saveChosenProfession } from '../worker-data';
 
 const ROLES = [
   {
@@ -85,7 +86,8 @@ export default function WorkerRegisterPage() {
       setError(result.message);
       return;
     }
-    // Open Intermediary Email Confirmation Modal
+    // The profession starts the first application (OD-21).
+    saveChosenProfession(selectedRole);
     setShowEmailConfirmModal(true);
   };
 

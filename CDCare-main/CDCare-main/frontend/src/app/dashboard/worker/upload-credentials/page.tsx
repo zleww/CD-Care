@@ -1,352 +1,276 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { WORKER_PROFILE_SETUP, DASHBOARD_WORKER } from '@/lib/routes';
 import {
   AlertTriangle,
   CheckCircle2,
-  ExternalLink,
-  GraduationCap,
-  Trash2,
   UploadCloud,
 } from 'lucide-react';
 import {
   Button,
   Progress,
+  Skeleton,
   Stat,
   StatusPill,
   cn,
-  type Tone,
 } from '@/components/ui';
+import type { VaultItem, VaultView } from '@/lib/contracts/credentials';
+import type { ApplicationSummary } from '@/lib/contracts/intake';
+import {
+  currentApplication,
+  uploadFile,
+  workerApi,
+} from '@/lib/worker-client';
 import { WorkerFlowLayout } from '../WorkerFlowLayout';
 import { PhoneStepNav, usePhoneSteps } from '../PhoneSteps';
+import {
+  DESTINATIONS,
+  clearWorkDraft,
+  displayStatus,
+  destinationLabel,
+  professionLabel,
+  readChosenProfession,
+  readWorkDraft,
+} from '../worker-data';
 
-type TargetCountry = 'germany' | 'uk' | 'usa' | 'australia' | 'japan' | 'middle_east';
+// Checklist, uploads and submit for the worker's live application. The
+// list, statuses, allowed types and what can be uploaded or submitted
+// all come from the server (GET /credentials); this screen only shows
+// them. A file counts as uploaded only when the server says so.
 
-interface DocRequirement {
-  id: string;
-  name: string;
-  description: string;
-  category: 'ph_baseline' | 'country_specific' | 'optional_booster';
-  requiredFor: TargetCountry[];
-  isMandatory: boolean;
-  trainingRecos?: { title: string; provider: string; link: string }[];
+const MB = 1024 * 1024;
+
+function sizeLabel(bytes: number) {
+  return bytes < MB / 10
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / MB).toFixed(1)} MB`;
 }
 
-interface VaultDocumentState {
-  uploadedFile: { name: string; size: string } | null;
-  status: 'Missing' | 'Uploaded' | 'Under Review' | 'Verified' | 'Rejected' | 'Expired';
-  opsComment?: string;
-  sizeError?: boolean;
+function mimeLabel(mime: string[]) {
+  return mime.map((m) => m.split('/')[1]?.toUpperCase()).join(', ');
 }
 
+// Counts toward "ready": a file the server accepted, or a decision.
+function hasFile(i: VaultItem) {
+  return i.readyToSubmit
+    || ['under_review', 'verified', 'checking'].includes(i.status);
+}
 
-const COUNTRIES: { id: TargetCountry; label: string }[] = [
-  { id: 'germany', label: 'Germany' },
-  { id: 'uk', label: 'United Kingdom' },
-  { id: 'usa', label: 'United States' },
-  { id: 'australia', label: 'Australia' },
-  { id: 'japan', label: 'Japan' },
-  { id: 'middle_east', label: 'Middle East' },
-];
-
-const countryNames = (ids: TargetCountry[]) =>
-  ids
-    .map((id) => COUNTRIES.find((c) => c.id === id)?.label ?? id)
-    .join(', ');
+const NOT_OPEN = 'This destination is not open for applications yet. '
+  + 'Pick another one or check back later.';
 
 export default function UploadCredentialsPage() {
   const router = useRouter();
 
+  const [loading, setLoading] = useState<boolean>(true);
+  const [application, setApplication] =
+    useState<ApplicationSummary | null>(null);
+  const [vault, setVault] = useState<VaultView | null>(null);
+  const [destination, setDestination] = useState<string>('DE');
   const [agreed, setAgreed] = useState<boolean>(false);
-  const [selectedCountries, setSelectedCountries] = useState<TargetCountry[]>(['germany']);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [itemErrors, setItemErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string>('');
   const [showSuccessModal, setShowSuccessModal] = useState<boolean>(false);
+  // One key per submit attempt, so a retried click replays.
+  const submitKey = useRef<string>('');
 
-  // Master Document Definitions with Integrated Training Recos for Missing Items
-  const documentDefinitions: DocRequirement[] = [
-    // --- SECTION 1: Mandatory Philippine Baseline Requirements ---
-    {
-      id: 'ph_gov_id',
-      name: 'Valid Philippine Government Issued ID',
-      description: 'PhilID, Driver’s License, UMID, or Passport Bio Page copy.',
-      category: 'ph_baseline',
-      requiredFor: ['germany', 'uk', 'usa', 'australia', 'japan', 'middle_east'],
-      isMandatory: true
-    },
-    {
-      id: 'nbi_clearance',
-      name: 'NBI / Police Clearance',
-      description: 'Must be valid and issued within the last 6 months.',
-      category: 'ph_baseline',
-      requiredFor: ['germany', 'uk', 'usa', 'australia', 'japan', 'middle_east'],
-      isMandatory: true
-    },
-    {
-      id: 'passport',
-      name: 'Valid International Passport (Bio Page)',
-      description: 'Scan must capture full data page layout clarity.',
-      category: 'ph_baseline',
-      requiredFor: ['germany', 'uk', 'usa', 'australia', 'japan', 'middle_east'],
-      isMandatory: true
-    },
-    {
-      id: 'prcLicense',
-      name: 'PRC License / Nursing Board Certificate',
-      description: 'Copy must show valid, non-expired registration dates.',
-      category: 'ph_baseline',
-      requiredFor: ['germany', 'uk', 'usa', 'australia', 'japan', 'middle_east'],
-      isMandatory: true
-    },
+  // Intake submit is offered by the intake view; the vault offers the
+  // credentials submit.
+  const [intakeSubmit, setIntakeSubmit] = useState<boolean>(false);
 
-    // --- SECTION 2: Dynamic Country-Specific Requirements (With Integrated Training Alternatives) ---
-    {
-      id: 'b2Certificate',
-      name: 'German Language Certificate (B1/B2 Goethe/TELC)',
-      description: 'Official language proficiency test result for Germany relocation.',
-      category: 'country_specific',
-      requiredFor: ['germany'],
-      isMandatory: true,
-      trainingRecos: [
-        { title: 'Goethe-Institut PH Intensive B1-B2', provider: 'Goethe Partner Network', link: 'https://www.goethe.de/ins/ph/en/index.html' }
-      ]
-    },
-    {
-      id: 'nmcDecision',
-      name: 'NMC Decision Letter / Registration',
-      description: 'Official UK NMC eligibility decision document.',
-      category: 'country_specific',
-      requiredFor: ['uk'],
-      isMandatory: true,
-      trainingRecos: [
-        { title: 'UK NMC CBT & OSCE Coaching Cohort', provider: 'CDCare Global Health Hub', link: '#' }
-      ]
-    },
-    {
-      id: 'ieltsOet',
-      name: 'IELTS Academic (7.0) or OET (Grade B)',
-      description: 'English proficiency test result required for UK/USA visa screening.',
-      category: 'country_specific',
-      requiredFor: ['uk', 'usa'],
-      isMandatory: true,
-      trainingRecos: [
-        { title: 'OET & IELTS Healthcare Mastery Review', provider: 'Global Health Skills Institute', link: '#' }
-      ]
-    },
-    {
-      id: 'nclexPass',
-      name: 'NCLEX-RN Official Passing Result',
-      description: 'State board licensure result confirmation letter.',
-      category: 'country_specific',
-      requiredFor: ['usa'],
-      isMandatory: true,
-      trainingRecos: [
-        { title: 'NCLEX-RN Review Mastery Program', provider: 'CDCare Academy & Prep', link: '#' }
-      ]
-    },
-    {
-      id: 'cgfnsCert',
-      name: 'CGFNS VisaScreen Certificate',
-      description: 'Credential evaluation report for US healthcare visa issuance.',
-      category: 'country_specific',
-      requiredFor: ['usa'],
-      isMandatory: true
-    },
-    {
-      id: 'ahpraOutcome',
-      name: 'AHPRA Assessment Outcome Letter',
-      description: 'Self-check or assessment outcome confirmation for Australia.',
-      category: 'country_specific',
-      requiredFor: ['australia'],
-      isMandatory: true
-    },
-    {
-      id: 'jlptCert',
-      name: 'JLPT N4/N3 Japanese Language Certificate',
-      description: 'Japanese Language Proficiency Test certification.',
-      category: 'country_specific',
-      requiredFor: ['japan'],
-      isMandatory: true,
-      trainingRecos: [
-        { title: 'JLPT N4-N3 Caregiver Japanese Hub', provider: 'Tokyo Language Partners PH', link: '#' }
-      ]
-    },
-    {
-      id: 'prometricPass',
-      name: 'Prometric Exam Result (DHA / MOH / HAAD)',
-      description: 'Official Gulf healthcare licensing exam result confirmation.',
-      category: 'country_specific',
-      requiredFor: ['middle_east'],
-      isMandatory: true,
-      trainingRecos: [
-        { title: 'Prometric & DataFlow Prep Course', provider: 'Middle East Healthcare Bridge', link: '#' }
-      ]
-    },
-
-    // --- SECTION 3: Optional Credential Boosters ---
-    {
-      id: 'diploma',
-      name: 'College / University Diploma',
-      description: 'Official graduation scroll copy scan (Optional Booster).',
-      category: 'optional_booster',
-      requiredFor: [],
-      isMandatory: false
-    },
-    {
-      id: 'tor',
-      name: 'Transcript of Records (TOR)',
-      description: 'Contains university module hour breakdowns (Optional Booster).',
-      category: 'optional_booster',
-      requiredFor: [],
-      isMandatory: false
-    },
-    {
-      id: 'employmentCertificates',
-      name: 'Certificates of Employment (COE Stack)',
-      description: 'Combined previous institutional clinical references (Optional Booster).',
-      category: 'optional_booster',
-      requiredFor: [],
-      isMandatory: false
-    }
-  ];
-
-  // Document Vault State tracking upload files and statuses by document ID
-  const [vaultState, setVaultState] = useState<Record<string, VaultDocumentState>>({});
-
-  // Toggle Relocation Country Preferences (Multi-select, ensuring at least one country remains selected)
-  const toggleCountry = (country: TargetCountry) => {
-    setSelectedCountries((prev) => {
-      if (prev.includes(country)) {
-        if (prev.length === 1) return prev; // Prevent deselecting all countries
-        return prev.filter((c) => c !== country);
-      }
-      return [...prev, country];
-    });
-  };
-
-  // Grouped Document Filters
-  const phBaselineDocs = useMemo(() => {
-    return documentDefinitions.filter((doc) => doc.category === 'ph_baseline');
-  }, [documentDefinitions]);
-
-  const countrySpecificDocs = useMemo(() => {
-    return documentDefinitions.filter((doc) => 
-      doc.category === 'country_specific' && doc.requiredFor.some((c) => selectedCountries.includes(c))
-    );
-  }, [documentDefinitions, selectedCountries]);
-
-  const optionalBoosterDocs = useMemo(() => {
-    return documentDefinitions.filter((doc) => doc.category === 'optional_booster');
-  }, [documentDefinitions]);
-
-  const activeRequirements = useMemo(() => {
-    return [...phBaselineDocs, ...countrySpecificDocs, ...optionalBoosterDocs];
-  }, [phBaselineDocs, countrySpecificDocs, optionalBoosterDocs]);
-
-  // Dynamic Progress Calculation (Mandatory Core Documents)
-  const progressPercentage = useMemo(() => {
-    const mandatoryDocs = activeRequirements.filter((d) => d.isMandatory);
-    if (mandatoryDocs.length === 0) return 100;
-    const completedCount = mandatoryDocs.filter((d) => {
-      const state = vaultState[d.id];
-      return state && (state.uploadedFile !== null || state.status === 'Verified' || state.status === 'Uploaded' || state.status === 'Under Review');
-    }).length;
-    return Math.round((completedCount / mandatoryDocs.length) * 100);
-  }, [activeRequirements, vaultState]);
-
-  // File Upload Handler with 5MB validation limit
-  const handleFileUpload = (docId: string, file: File | null) => {
-    if (!file) return;
-
-    if (file.size > 5 * 1024 * 1024) {
-      setVaultState((prev) => ({
-        ...prev,
-        [docId]: { ...(prev[docId] || { uploadedFile: null, status: 'Missing' }), sizeError: true }
-      }));
+  const loadVault = useCallback(async (app: ApplicationSummary) => {
+    const res = await workerApi.vault(app.id);
+    if (!res.ok) {
+      setError(res.message);
       return;
     }
+    setVault(res.data);
+    setApplication(res.data.application);
+    if (res.data.application.stage === 'intake') {
+      const intake = await workerApi.intake(app.id);
+      setIntakeSubmit(intake.ok
+        && intake.data.allowedActions.includes('submit'));
+    }
+  }, []);
 
-    const fileSizeStr = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+  // While a file is being checked, look again every 10 seconds so
+  // Submit opens without a reload.
+  const checking = !!vault?.items.some((i) => i.status === 'checking');
+  useEffect(() => {
+    if (!checking || !application) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) loadVault(application);
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [checking, application, loadVault]);
 
-    setVaultState((prev) => ({
-      ...prev,
-      [docId]: {
-        uploadedFile: { name: file.name, size: fileSizeStr },
-        status: 'Uploaded',
-        sizeError: false
+  useEffect(() => {
+    let live = true;
+    workerApi.applications().then(async (res) => {
+      if (!live) return;
+      if (!res.ok) {
+        setError(res.message);
+        return;
       }
-    }));
+      const current = currentApplication(res.data);
+      setApplication(current);
+      if (current) await loadVault(current);
+    }).finally(() => {
+      if (live) setLoading(false);
+    });
+    return () => {
+      live = false;
+    };
+  }, [loadVault]);
+
+  // Creates the application for the chosen destination, then applies
+  // the work answers typed on the profile screen.
+  const startApplication = async () => {
+    if (busy) return;
+    setBusy('start');
+    setError('');
+    const draft = readWorkDraft();
+    const profession = draft?.profession ?? readChosenProfession()
+      ?? 'nurse';
+    const created = await workerApi.createApplication({
+      profession, destination, source: 'direct',
+    });
+    if (!created.ok) {
+      setBusy(null);
+      setError(created.code === 'no_published_requirements'
+        ? NOT_OPEN
+        : created.code === 'profile_required'
+          ? 'Add your personal details first.'
+          : created.message);
+      return;
+    }
+    if (draft && Object.keys(draft.answers).length > 0) {
+      const saved = await workerApi.saveIntake(created.data.id,
+        created.data.version, draft.answers);
+      if (saved.ok) clearWorkDraft();
+    }
+    await loadVault(created.data);
+    setBusy(null);
   };
 
-  // File Removal Handler
-  const handleRemoveFile = (docId: string) => {
-    setVaultState((prev) => ({
-      ...prev,
-      [docId]: {
-        uploadedFile: null,
-        status: 'Missing',
-        sizeError: false
-      }
-    }));
+  const handleFileUpload = async (item: VaultItem, file: File | null) => {
+    if (!file || !application || busy) return;
+    // Quick checks for a clear message; the server checks again.
+    let problem = '';
+    if (file.size > item.maxBytes) {
+      problem = `This file is over ${sizeLabel(item.maxBytes)}. `
+        + 'Try a smaller scan or a PDF.';
+    } else if (!item.allowedMime.includes(file.type)) {
+      problem = `Use ${mimeLabel(item.allowedMime)}.`;
+    }
+    setItemErrors((prev) => ({ ...prev, [item.requirementId]: problem }));
+    if (problem) return;
+    setBusy(item.requirementId);
+    const res = await uploadFile(application.id, item, file);
+    if (!res.ok) {
+      setItemErrors((prev) => ({
+        ...prev, [item.requirementId]: res.message,
+      }));
+    }
+    await loadVault(application);
+    setBusy(null);
   };
 
-  // Navigation Handlers
+  const handleSubmit = async () => {
+    if (!vault || busy) return;
+    setBusy('submit');
+    setError('');
+    submitKey.current ||= crypto.randomUUID();
+    const { id, version, stage } = vault.application;
+    const res = stage === 'intake'
+      ? await workerApi.submitIntake(id, version, submitKey.current)
+      : await workerApi.submitCredentials(id, version, submitKey.current);
+    if (res.ok) {
+      submitKey.current = '';
+      await loadVault(vault.application);
+      setBusy(null);
+      setShowSuccessModal(true);
+      return;
+    }
+    setBusy(null);
+    if (res.code === 'version_mismatch') {
+      submitKey.current = '';
+      await loadVault(vault.application);
+      setError('Your documents changed. Check the list and submit again.');
+    } else if (res.code === 'missing_required_items') {
+      setError('Upload every required document before you submit.');
+    } else {
+      setError(res.message);
+    }
+  };
+
   const navigateToStepTwo = () => router.push(WORKER_PROFILE_SETUP);
   const handleConfirmRedirect = () => {
     setShowSuccessModal(false);
     router.push(DASHBOARD_WORKER);
   };
 
-  const statusOf = (
-    state: VaultDocumentState,
-  ): { tone: Tone; label: string } => {
-    if (state.status === 'Rejected') {
-      return { tone: 'bad', label: 'Needs a new file' };
-    }
-    if (state.uploadedFile || state.status === 'Uploaded') {
-      return { tone: 'info', label: 'Ready to submit' };
-    }
-    if (state.status === 'Verified') return { tone: 'ok', label: 'Verified' };
-    return { tone: 'neutral', label: 'Missing' };
-  };
+  const items = vault?.items ?? [];
+  const required = items.filter((i) => i.isRequired);
+  const optional = items.filter((i) => !i.isRequired);
+  const doneCount = required.filter(hasFile).length;
+  const progressPercentage = required.length === 0
+    ? 0 : Math.round((doneCount / required.length) * 100);
+  const intakeStage = vault?.application.stage === 'intake';
+  const canSubmit = intakeStage ? intakeSubmit
+    : !!vault?.allowedActions.includes('submit');
+  const target = application ? destinationLabel(application.destination)
+    : destinationLabel(destination);
 
-  const renderDocumentCard = (doc: DocRequirement) => {
-    const state: VaultDocumentState = vaultState[doc.id] ?? {
-      uploadedFile: null,
-      status: 'Missing',
-    };
-    const file = state.uploadedFile;
-    const isRejected = state.status === 'Rejected';
-    const status = statusOf(state);
-    const inputId = `file-${doc.id}`;
+  // Phone-only parts: without an application, the destination; with
+  // one, required documents, then optional ones with Submit.
+  const partTitles = !application
+    ? ['Where you want to work']
+    : optional.length > 0
+      ? ['Required documents', 'Optional documents']
+      : ['Required documents'];
+  const steps = usePhoneSteps(partTitles);
+  const lastPart = partTitles.length - 1;
+
+  const renderDocumentCard = (item: VaultItem) => {
+    const file = item.currentFile;
+    const status = displayStatus(item, application!);
+    const inputId = `file-${item.requirementId}`;
+    const uploading = busy === item.requirementId;
+    const itemError = itemErrors[item.requirementId];
+    const showMessage = ['upload_failed', 'file_not_accepted', 'checking',
+      'expired'].includes(item.status);
 
     return (
-      <li key={doc.id} className="flex flex-col gap-3 py-5 first:pt-0 last:pb-0">
+      <li key={item.requirementId} className="flex flex-col gap-3 py-5 first:pt-0 last:pb-0">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1">
             <p className="flex flex-wrap items-center gap-2 font-medium">
-              {doc.name}
+              {item.label}
               <span className="text-sm font-normal text-ink-muted">
-                {doc.isMandatory ? 'Required' : 'Optional'}
+                {item.isRequired ? 'Required' : 'Optional'}
               </span>
             </p>
             <p className="text-sm text-ink-muted">
-              {file ? `${file.name} · ${file.size}` : doc.description}
+              {file && file.uploadState === 'uploaded'
+                ? `${file.originalName} · ${sizeLabel(file.sizeBytes)}`
+                : item.hint
+                  ?? `${mimeLabel(item.allowedMime)}, up to `
+                    + sizeLabel(item.maxBytes)}
             </p>
           </div>
           <div className="flex items-center justify-between gap-3 sm:justify-end">
-            <StatusPill tone={status.tone} label={status.label} />
-            {file ? (
-              <Button
-                variant="secondary"
-                onClick={() => handleRemoveFile(doc.id)}
-              >
-                <Trash2 aria-hidden className="size-4" />
-                {isRejected ? 'Replace' : 'Remove'}
-              </Button>
-            ) : (
+            <StatusPill
+              tone={uploading ? 'info' : status.tone}
+              label={uploading ? 'Uploading' : status.label}
+            />
+            {item.canUpload && (
               <label
                 htmlFor={inputId}
+                aria-disabled={!!busy}
                 className={cn(
                   'inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-control',
                   // Outlined: the one filled button is "Submit for review".
@@ -354,18 +278,21 @@ export default function UploadCredentialsPage() {
                   'font-medium text-ink hover:bg-neutral-soft',
                   'has-[:focus-visible]:outline-2',
                   'has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent',
+                  busy && 'pointer-events-none opacity-60',
                 )}
               >
                 <UploadCloud aria-hidden className="size-4" />
-                Upload
-                <span className="sr-only"> {doc.name}</span>
+                {file ? 'Replace' : 'Upload'}
+                <span className="sr-only"> {item.label}</span>
                 <input
                   id={inputId}
                   type="file"
-                  accept=".pdf,.jpg,.jpeg,.png"
-                  onChange={(e) =>
-                    handleFileUpload(doc.id, e.target.files?.[0] || null)
-                  }
+                  accept={item.allowedMime.join(',')}
+                  disabled={!!busy}
+                  onChange={(e) => {
+                    handleFileUpload(item, e.target.files?.[0] || null);
+                    e.target.value = '';
+                  }}
                   className="sr-only"
                 />
               </label>
@@ -373,53 +300,29 @@ export default function UploadCredentialsPage() {
           </div>
         </div>
 
-        {isRejected && state.opsComment && (
+        {item.workerReason && (
           <p className="flex gap-2 rounded-control bg-bad-soft p-3 text-sm text-bad">
             <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
-            {state.opsComment}
+            {item.workerReason}
           </p>
         )}
-        {state.sizeError && (
+        {item.status === 'needs_correction' && !item.canUpload && (
+          <p className="text-sm text-ink-muted">
+            You can upload a new file once the review of your other
+            documents is finished.
+          </p>
+        )}
+        {showMessage && !uploading && (
+          <p className="text-sm text-ink-muted">{item.statusMessage}</p>
+        )}
+        {itemError && (
           <p
             role="alert"
             className="flex gap-2 rounded-control bg-warn-soft p-3 text-sm text-warn"
           >
             <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
-            This file is over 5 MB. Try a smaller scan or a PDF.
+            {itemError}
           </p>
-        )}
-        {!file && doc.trainingRecos && doc.trainingRecos.length > 0 && (
-          <div className="rounded-control bg-neutral-soft p-4">
-            <p className="flex items-center gap-2 text-sm font-medium">
-              <GraduationCap aria-hidden className="size-4 text-ink-muted" />
-              No certificate yet? Partner courses:
-            </p>
-            <ul className="mt-2 flex flex-col divide-y divide-line">
-              {doc.trainingRecos.map((reco) => (
-                <li
-                  key={reco.title}
-                  className="flex items-center justify-between gap-3 py-2"
-                >
-                  <span className="flex flex-col">
-                    <span className="text-sm font-medium">{reco.title}</span>
-                    <span className="text-sm text-ink-muted">
-                      {reco.provider}
-                    </span>
-                  </span>
-                  <a
-                    href={reco.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-medium text-accent hover:underline"
-                  >
-                    View course
-                    <ExternalLink aria-hidden className="size-3.5" />
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
         )}
       </li>
     );
@@ -428,7 +331,7 @@ export default function UploadCredentialsPage() {
   const section = (
     title: string,
     intro: string,
-    docs: DocRequirement[],
+    docs: VaultItem[],
     part: number,
   ) =>
     docs.length > 0 && (
@@ -443,23 +346,29 @@ export default function UploadCredentialsPage() {
       </section>
     );
 
-  const targets = countryNames(selectedCountries);
+  const submitButton = (
+    <Button
+      block
+      disabled={!agreed || !canSubmit}
+      loading={busy === 'submit'}
+      onClick={handleSubmit}
+    >
+      Submit for review
+    </Button>
+  );
+  const startButton = (
+    <Button block loading={busy === 'start'} onClick={startApplication}>
+      Continue
+    </Button>
+  );
 
-  // Phone-only parts: destination, then one part per document group.
-  // The last part also holds the confirmation and Submit.
-  const groups = [
-    { title: 'Philippine documents', show: phBaselineDocs.length > 0 },
-    { title: `For ${targets}`, show: countrySpecificDocs.length > 0 },
-    { title: 'Optional documents', show: optionalBoosterDocs.length > 0 },
-  ];
-  const partTitles = ['Where you want to work'];
-  const partOf: number[] = [];
-  for (const g of groups) {
-    partOf.push(g.show ? partTitles.length : -1);
-    if (g.show) partTitles.push(g.title);
-  }
-  const lastPart = partTitles.length - 1;
-  const steps = usePhoneSteps(partTitles);
+  const intro = !application
+    ? 'Pick where you want to work. We show only the documents that '
+      + 'country asks for.'
+    : intakeStage
+      ? 'First we check your ID. After that you upload the rest of '
+        + 'your documents.'
+      : `Documents for ${target}.`;
 
   return (
     <WorkerFlowLayout
@@ -467,116 +376,149 @@ export default function UploadCredentialsPage() {
       asideFirstOnPhone
       eyebrow="Step 3 of 3"
       title="Upload your documents"
-      intro="Pick where you want to work. We show only the documents those countries ask for."
+      intro={intro}
       aside={
         <div className="flex h-full flex-col gap-4">
           <p className="text-eyebrow uppercase opacity-80">Required documents</p>
-          <Stat value={`${progressPercentage}%`} label="ready to submit" />
+          <Stat value={`${progressPercentage}%`} label="uploaded" />
           <Progress
             value={progressPercentage}
             max={100}
-            label="Required documents ready"
+            label="Required documents uploaded"
             className="bg-white/20 [&>div]:bg-on-accent"
           />
           <p className="mt-2 text-sm opacity-80">
-            PDF, JPG or PNG, up to 5 MB each. Only the CD Care review team
-            can open your files.
+            {application
+              ? `${professionLabel(application.profession)} · ${target}`
+              : 'PDF, JPG or PNG. The size limit shows on each document.'}
           </p>
         </div>
       }
     >
       <div className="flex flex-col gap-10">
         {steps.header}
-        <fieldset {...steps.partProps(0)}>
-          <legend className="mb-3 text-sm font-medium">
-            Where do you want to work?
-          </legend>
-          <div className="flex flex-wrap gap-2">
-            {COUNTRIES.map((c) => {
-              const on = selectedCountries.includes(c.id);
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => toggleCountry(c.id)}
-                  className={cn(
-                    'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium',
-                    'focus-visible:outline-2 focus-visible:outline-accent',
-                    on
-                      ? 'border-accent bg-info-soft text-accent'
-                      : 'border-line-strong hover:bg-neutral-soft',
-                  )}
-                >
-                  {on && <CheckCircle2 aria-hidden className="size-4" />}
-                  {c.label}
-                </button>
-              );
-            })}
+        {loading && (
+          <div className="flex flex-col gap-3" aria-busy="true">
+            <Skeleton className="h-8 w-2/3" />
+            <Skeleton className="h-20" />
+            <Skeleton className="h-20" />
           </div>
-        </fieldset>
-
-        {section(
-          'Philippine documents',
-          'Required for every destination.',
-          phBaselineDocs,
-          partOf[0],
-        )}
-        {section(
-          `For ${targets}`,
-          'Asked for by the countries you picked.',
-          countrySpecificDocs,
-          partOf[1],
-        )}
-        {section(
-          'Optional',
-          'These can make your profile stronger.',
-          optionalBoosterDocs,
-          partOf[2],
         )}
 
-        <label
-          {...steps.partProps(
-            lastPart,
-            'flex cursor-pointer items-start gap-3 rounded-control border border-line p-4',
-          )}
-        >
-          <input
-            type="checkbox"
-            checked={agreed}
-            onChange={(e) => setAgreed(e.target.checked)}
-            className="mt-0.5 size-5 shrink-0 accent-[var(--accent)]"
-          />
-          <span className="text-sm">
-            I confirm these are true copies of my own documents.
-          </span>
-        </label>
+        {!loading && !application && (
+          <fieldset {...steps.partProps(0)}>
+            <legend className="mb-3 text-sm font-medium">
+              Where do you want to work?
+            </legend>
+            <div className="flex flex-wrap gap-2" role="radiogroup">
+              {DESTINATIONS.map((c) => {
+                const on = destination === c.code;
+                return (
+                  <button
+                    key={c.code}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setDestination(c.code)}
+                    className={cn(
+                      'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium',
+                      'focus-visible:outline-2 focus-visible:outline-accent',
+                      on
+                        ? 'border-accent bg-info-soft text-accent'
+                        : 'border-line-strong hover:bg-neutral-soft',
+                    )}
+                  >
+                    {on && <CheckCircle2 aria-hidden className="size-4" />}
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-sm text-ink-muted">
+              One destination per application.
+            </p>
+          </fieldset>
+        )}
 
-        <PhoneStepNav
-          steps={steps}
-          onFirstBack={navigateToStepTwo}
-          finish={
-            <Button
-              block
-              disabled={!agreed}
-              onClick={() => setShowSuccessModal(true)}
-            >
-              Submit for review
-            </Button>
-          }
-        />
-        <div className="hidden gap-2 sm:flex sm:justify-between">
-          <Button block variant="secondary" onClick={navigateToStepTwo}>
-            Back
-          </Button>
-          <Button
-            block
-            disabled={!agreed}
-            onClick={() => setShowSuccessModal(true)}
-          >
-            Submit for review
-          </Button>
-        </div>
+        {!loading && vault && (
+          <>
+            {section(
+              intakeStage ? 'Your ID' : 'Required documents',
+              intakeStage
+                ? 'We check this before you upload anything else.'
+                : `Asked for by ${target}.`,
+              required,
+              0,
+            )}
+            {section(
+              'Optional',
+              'These can make your profile stronger.',
+              optional,
+              Math.min(1, lastPart),
+            )}
+
+            {canSubmit ? (
+              <label
+                {...steps.partProps(
+                  lastPart,
+                  'flex cursor-pointer items-start gap-3 rounded-control border border-line p-4',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  className="mt-0.5 size-5 shrink-0 accent-[var(--accent)]"
+                />
+                <span className="text-sm">
+                  I confirm these are true copies of my own documents.
+                </span>
+              </label>
+            ) : (
+              <p
+                {...steps.partProps(lastPart,
+                  'rounded-control bg-neutral-soft p-4 text-sm')}
+              >
+                {['submitted', 'in_review'].includes(
+                  vault.application.status)
+                  ? 'Sent. The review team will tell you if anything '
+                    + 'needs a new file.'
+                  : vault.application.status === 'verified'
+                    ? 'Your documents are verified.'
+                    : checking
+                      ? 'We are checking your files. You can submit '
+                        + 'when the check is done.'
+                      : items.some((i) => i.canUpload
+                        && i.status === 'needs_correction')
+                        ? 'Upload a new file where the review team '
+                          + 'asked for one, then submit.'
+                        : 'Upload every required document to submit.'}
+              </p>
+            )}
+          </>
+        )}
+
+        {error && (
+          <p role="alert" className="text-sm text-bad">
+            {error}
+          </p>
+        )}
+
+        {!loading && (
+          <>
+            <PhoneStepNav
+              steps={steps}
+              onFirstBack={navigateToStepTwo}
+              finish={application ? submitButton : startButton}
+            />
+            <div className="hidden gap-2 sm:flex sm:justify-between">
+              <Button block variant="secondary" onClick={navigateToStepTwo}>
+                Back
+              </Button>
+              {application ? submitButton : startButton}
+            </div>
+          </>
+        )}
       </div>
 
       {showSuccessModal && (
@@ -592,8 +534,11 @@ export default function UploadCredentialsPage() {
               Sent for review
             </h2>
             <p className="mt-2 text-base text-ink-muted">
-              Your documents for {targets} are with the review team. We will
-              message you within 48 working hours.
+              {intakeStage
+                ? 'Your ID is with the review team. You can upload the '
+                  + 'rest of your documents once it is checked.'
+                : `Your documents for ${target} are with the review `
+                  + 'team. You will see updates on your dashboard.'}
             </p>
             <Button
               block

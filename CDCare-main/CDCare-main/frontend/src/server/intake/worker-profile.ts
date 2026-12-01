@@ -24,7 +24,7 @@ type Row = {
 const COLUMNS = 'first_name, middle_name, last_name, date_of_birth, '
   + 'nationality, address_text';
 
-function toView(r: Row): WorkerProfileView {
+function toView(r: Row, phone: string | null): WorkerProfileView {
   return {
     firstName: r.first_name,
     middleName: r.middle_name,
@@ -32,7 +32,18 @@ function toView(r: Row): WorkerProfileView {
     dateOfBirth: r.date_of_birth,
     nationality: r.nationality,
     addressText: r.address_text,
+    phone,
   };
+}
+
+// The phone lives on profiles (OD-02: stored unverified).
+async function readPhone(client: SupabaseClient, userId: string) {
+  const { data, error } = await client
+    .from('profiles').select('phone_e164')
+    .eq('id', userId)
+    .maybeSingle<{ phone_e164: string | null }>();
+  if (error) throw new AppError(500, 'internal', 'Lookup failed.');
+  return data?.phone_e164 ?? null;
 }
 
 function requireWorker(actor: Actor): string {
@@ -51,7 +62,7 @@ export async function getWorkerProfile(
     .eq('user_id', userId)
     .maybeSingle<Row>();
   if (error) throw new AppError(500, 'internal', 'Lookup failed.');
-  return data ? toView(data) : null;
+  return data ? toView(data, await readPhone(client, userId)) : null;
 }
 
 export async function saveWorkerProfile(
@@ -69,6 +80,20 @@ export async function saveWorkerProfile(
     address_text: input.addressText ?? null,
   };
 
+  // Leaving phone out keeps the stored one; null clears it.
+  let phone: string | null;
+  if (input.phone === undefined) {
+    phone = await readPhone(client, userId);
+  } else {
+    const saved = await client
+      .from('profiles').update({ phone_e164: input.phone })
+      .eq('id', userId)
+      .select('phone_e164')
+      .single<{ phone_e164: string | null }>();
+    if (saved.error) throw dbFail(saved.error);
+    phone = saved.data.phone_e164;
+  }
+
   // Update first: column grants allow update without user_id, so a
   // single upsert would be refused.
   const updated = await client
@@ -77,18 +102,18 @@ export async function saveWorkerProfile(
     .select(COLUMNS)
     .maybeSingle<Row>();
   if (updated.error) throw dbFail(updated.error);
-  if (updated.data) return toView(updated.data);
+  if (updated.data) return toView(updated.data, phone);
 
   const inserted = await client
     .from('worker_profiles').insert({ user_id: userId, ...fields })
     .select(COLUMNS)
     .single<Row>();
   if (inserted.error) throw dbFail(inserted.error);
-  return toView(inserted.data);
+  return toView(inserted.data, phone);
 }
 
 function dbFail(err: { code?: string }): AppError {
-  // Date of birth in the future, bad nationality code.
+  // Date of birth in the future, bad nationality or phone format.
   if (err.code === '23514') {
     return new AppError(400, 'validation_error',
       'Some fields are invalid.');

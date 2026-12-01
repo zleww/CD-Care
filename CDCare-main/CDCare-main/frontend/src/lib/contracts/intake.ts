@@ -30,6 +30,10 @@ export const workerProfileRequest = z.object({
   dateOfBirth: isoDate,
   nationality: z.string().regex(/^[A-Z]{2}$/).default('PH'),
   addressText: optionalText(300).optional(),
+  // E.164, stored unverified (OD-02).
+  phone: z.string().trim().regex(/^\+[1-9][0-9]{7,14}$/,
+    'Use the international format, for example +639171234567.')
+    .nullable().optional(),
 });
 export type WorkerProfileRequest = z.input<typeof workerProfileRequest>;
 
@@ -40,6 +44,7 @@ export type WorkerProfileView = {
   dateOfBirth: string;
   nationality: string;
   addressText: string | null;
+  phone: string | null;
 };
 
 // Applications ------------------------------------------------------------
@@ -183,7 +188,7 @@ export type NextAction = {
 
 export type IntakeView = {
   application: ApplicationSummary;
-  worker: Omit<WorkerProfileView, 'addressText'> | null;
+  worker: Omit<WorkerProfileView, 'addressText' | 'phone'> | null;
   eligibility: EligibilityAnswers | null;
   checklist: IntakeChecklistItem[];
   // Workers get WorkerDecisionView; ops staff get StaffDecisionView.

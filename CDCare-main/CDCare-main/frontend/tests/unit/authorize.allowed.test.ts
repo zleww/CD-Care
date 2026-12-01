@@ -116,3 +116,12 @@ describe('ops admin', () => {
     ).toMatchObject({ allowed: false, status: 403 });
   });
 });
+
+describe('own notifications', () => {
+  it('any signed-in, active account reads its own', () => {
+    for (const a of [actors.workerA, actors.employer,
+      actors.reviewerAssigned, actors.admin]) {
+      expect(authorize(a, 'notification.read_own')).toEqual(ALLOWED);
+    }
+  });
+});

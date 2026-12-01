@@ -53,6 +53,7 @@ export type FileFacts = {
 export type GlobalAction =
   | 'application.create'
   | 'worker_profile.write'
+  | 'notification.read_own'
   | 'queue.read'
   | 'audit.read'
   | 'staff.manage'
@@ -136,6 +137,9 @@ function authorizeGlobal(actor: Actor, action: GlobalAction): Decision {
       return portalOf(actor) === 'worker'
         ? ALLOW
         : deny(403, 'workers_only');
+    case 'notification.read_own':
+      // Own rows only; RLS enforces recipient_id = auth.uid().
+      return ALLOW;
     case 'queue.read':
       return isOpsStaff(actor) ? ALLOW : deny(403, 'ops_only');
     case 'audit.read':

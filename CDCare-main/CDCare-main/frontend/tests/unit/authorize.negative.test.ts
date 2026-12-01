@@ -151,3 +151,13 @@ describe('global actions', () => {
     }
   });
 });
+
+describe('own notifications: denials', () => {
+  it('anonymous gets 401, a suspended account 403', () => {
+    expect(authorize(ANONYMOUS, 'notification.read_own'))
+      .toMatchObject({ allowed: false, status: 401 });
+    expect(authorize({ ...actors.workerA, active: false },
+      'notification.read_own'))
+      .toMatchObject({ allowed: false, status: 403 });
+  });
+});
