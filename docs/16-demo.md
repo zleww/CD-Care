@@ -45,7 +45,7 @@ created yet.
    ```sh
    npx supabase login
    npx supabase link --project-ref <project-ref>
-   npx supabase db push --include-seed
+   npx supabase db push --remote --include-seed
    ```
 
    This applies every migration and loads the synthetic seed. (The
