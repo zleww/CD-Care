@@ -119,8 +119,10 @@ RA 10173 collected under DRAFT notices. So:
   SMTP sender.
 - **Vercel Hobby is for personal, non-commercial use.** A sales demo
   is arguably commercial. If that matters, Vercel Pro is US$20 a month.
-- Sign-in rate limits are kept in memory per server instance (OD-18,
-  OD-19), so they are loose on Vercel. Fine for a demo.
+- The 5-wrong-tries sign-in lock is shared through the database, so
+  it holds on Vercel. The other sign-in and sign-up limits are kept in
+  memory per server instance (OD-18, OD-19), so they are loose there.
+  Fine for a demo.
 - The privacy notice and Terms are DRAFT and show a DRAFT banner.
 
 ## 3. Demo script (about 10 minutes)

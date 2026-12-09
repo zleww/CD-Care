@@ -116,17 +116,39 @@ describe('sign-in API: denials first', () => {
       expect(jar.has('sb-')).toBe(false);
     });
 
-  it('rate limits repeated attempts on one account from one IP', async () => {
-    const email = `limit-${randomUUID()}@example.test`;
+  it('locks one email on one IP for 5 minutes after 5 wrong tries',
+    async () => {
+      const email = `limit-${randomUUID()}@example.test`;
+      const from = ip();
+      const statuses: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        const res = await post('/api/auth/sign-in',
+          { email, password: 'x', portal: 'worker' }, { ip: from });
+        statuses.push(res.status);
+        if (i === 4) {
+          expect(res.headers.get('Retry-After')).toBe('300');
+          expect((await res.json()).error.message)
+            .toBe('Too many wrong attempts. Try again in 5 minutes.');
+        }
+      }
+      expect(statuses).toEqual([401, 401, 401, 401, 429, 429]);
+      // Another IP is not locked out.
+      const other = await post('/api/auth/sign-in',
+        { email, password: 'x', portal: 'worker' });
+      expect(other.status).toBe(401);
+    });
+
+  it('clears the wrong-try count after a right password', async () => {
     const from = ip();
-    const statuses: number[] = [];
-    for (let i = 0; i < 11; i++) {
-      const res = await post('/api/auth/sign-in',
-        { email, password: 'x', portal: 'worker' }, { ip: from });
-      statuses.push(res.status);
-    }
-    expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
-    expect(statuses[10]).toBe(429);
+    const wrong = () => post('/api/auth/sign-in', {
+      email: EMAILS.workerA, password: 'x', portal: 'worker',
+    }, { ip: from });
+    for (let i = 0; i < 4; i++) expect((await wrong()).status).toBe(401);
+    const right = await post('/api/auth/sign-in', {
+      email: EMAILS.workerA, password: PASSWORD, portal: 'worker',
+    }, { ip: from });
+    expect(right.status).toBe(200);
+    for (let i = 0; i < 4; i++) expect((await wrong()).status).toBe(401);
   });
 });
 
