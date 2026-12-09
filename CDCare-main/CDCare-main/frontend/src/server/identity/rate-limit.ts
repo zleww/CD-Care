@@ -37,10 +37,9 @@ export class RateLimiter {
 }
 
 export const AUTH_RULES = {
+  // Per IP + account wrong tries: see sign-in-lockout.ts (Postgres).
+  // Spread-out guessing needs CAPTCHA (Supabase setting).
   signInPerIp: { limit: 30, windowMs: 5 * 60_000 },
-  // Per IP + account, so one attacker cannot lock a user out from
-  // everywhere. Spread-out guessing needs CAPTCHA (Supabase setting).
-  signInPerIpAccount: { limit: 10, windowMs: 5 * 60_000 },
   signUpPerIp: { limit: 5, windowMs: 60 * 60_000 },
   resetPerIp: { limit: 10, windowMs: 60 * 60_000 },
   resetPerIpAccount: { limit: 3, windowMs: 60 * 60_000 },

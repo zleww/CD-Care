@@ -86,8 +86,18 @@ malformed id).
 
 - Auth cookies: `HttpOnly`, `SameSite=Lax`, `Secure` in production.
   No browser Supabase client; tokens never reach page scripts.
-- Sign-in: 30 per 5 minutes per IP, 10 per 5 minutes per IP and
-  account. Sign-up: 5 per hour per IP. In-memory (OD-18, OD-19).
+- Sign-in lockout: 5 wrong tries for one email from one IP (within
+  15 minutes) lock sign-in for that pair for 5 minutes (`429`,
+  `Retry-After: 300`). Unknown emails count the same, so the lock
+  shows nothing about who has an account. A right password clears the
+  count. Kept in Postgres (`sign_in_failures`, server-only functions)
+  under sha256(ip | email), so every server instance agrees. Per IP +
+  email on purpose: a stranger cannot lock the owner out everywhere.
+  The hash can be matched back to a known email by trying IPs, so it
+  is treated as personal data (RA 10173): rows older than a day are
+  deleted on the next wrong try anywhere.
+- Also 30 sign-in tries per 5 minutes per IP and 5 sign-ups per hour
+  per IP, in memory (OD-18, OD-19).
 
 ## Tests
 
